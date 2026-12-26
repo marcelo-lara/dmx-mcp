@@ -30,6 +30,8 @@ Before turning a beam on, ask the user whether people are clear of the beam's pa
 Call save_position only after the user has said that this exact position is right.
 Images can take about 10 seconds: the camera stream lags, and the tools wait for it.
 The effect of a nudge on the image differs per head and target: make a small one and measure.
+Directions follow the room: back = stage/piano (y 0), front = whiteboard (y 1), left = desks (x 0),
+right = sofa/door (x 1). Name new targets like table_front_left.
 Call stop_session when done."""
 
 _session: Session | None = None
@@ -202,9 +204,9 @@ def capture_frame(crop: list[int] | None = None) -> list:
 def measure_beam(head: str) -> list:
     """Find the lit head's spot by blinking the beam. Takes about 25 seconds.
 
-    Returns its full-resolution pixel and, on the table, its position in cm: x along the table
-    from marker 0 to the whiteboard end, y across it to the desk side. The image shows the spot
-    found, circled: check it, because moving people or reflections can be mistaken for the beam.
+    Returns its full-resolution pixel and, on the table, its position in cm: x from
+    marker 0 (back right) to the front, y from it to the left. The image shows the spot found,
+    circled: check it, because moving people or reflections can be mistaken for the beam.
     """
     try:
         result, image = _current().measure_beam(head)
@@ -218,6 +220,36 @@ def measure_beam(head: str) -> list:
                       PREVIEW_WIDTH)]
     except (ValueError, RuntimeError) as e:
         raise ToolError(str(e)) from e
+
+
+@_tool()
+def calibrate_table(head: str, dim_percent: float = 30) -> dict:
+    """Learn to aim a head anywhere on the tabletop. Takes about 2 minutes; saves nothing.
+
+    Turns on the beam, moves it to about 8 places on the table, measures each with the camera and
+    turns it off. Returns the aiming error at two check points, and proposed pan/tilt values for
+    the table corners. All four table markers must be visible. Ask whether people are clear first.
+    """
+    return _current().calibrate_table(head, dim_percent)
+
+
+@_tool()
+def aim_at_table(head: str, x_cm: float, y_cm: float) -> dict:
+    """Move a head to a point on the table. Needs calibrate_table first.
+
+    x_cm runs from marker 0 (back right) to the front, y_cm from it to the left.
+    """
+    return _current().aim_at_table(head, x_cm, y_cm)
+
+
+@_tool(destructive=True)
+def save_table_targets(head: str, points: dict[str, list[float]] | None = None) -> dict:
+    """Create or overwrite table targets in pois.json for one head. Needs calibrate_table first.
+
+    points maps target ids to [x_cm, y_cm]; the default is the four corner markers. Only call this
+    after the user has seen the calibration error and agreed.
+    """
+    return _current().save_table_targets(head, points)
 
 
 @_tool(destructive=True)

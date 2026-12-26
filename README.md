@@ -6,7 +6,7 @@ An MCP server for calibrating the pan/tilt positions of moving heads in real tim
 
 It does not run shows: there are no cues, effects or playback.
 
-**Status:** implemented and tested in software. Not yet tried on the real lights.
+**Status:** working on the real rig: `head_prism_l` has been moved and measured on the table. Tabletop calibration has only been tested in simulation.
 
 Setup (needs `uv` and `ffmpeg`):
 
@@ -64,6 +64,21 @@ Target locations are normalized from 0 to 1. Multiply by the room size (5 × 5 �
 - `y`: back wall (stage) to front
 - `z`: floor to ceiling
 
+### Naming
+
+Directions in target names and descriptions always follow the room, never the viewer or the object:
+
+| Word | Side of the room | Coordinate |
+|---|---|---|
+| back | stage, piano | `y` = 0 |
+| front | whiteboard | `y` = 1 |
+| left | desks | `x` = 0 |
+| right | sofa, door | `x` = 1 |
+
+Name new targets `<object>_{back,front}_{left,right}`, for example `table_front_left`. Back or front comes first, then left or right. Some older targets don't follow this rule: `table_*`, `sofa_*` and `wall_art_*` with a single `left` or `right` run from back to front, and `board_left` and `board_right` are mirrored.
+
+### Head positions
+
 Head positions come from `mount.position_m` in `dmx_patch.json`, already in metres. The heads' normalized `location` values disagree with it and are not used.
 
 ### Pan and tilt
@@ -87,6 +102,7 @@ Python, managed with `uv`, using the official MCP Python SDK over stdio.
 | `geometry.py` | Convert degrees to 16-bit values; estimate pan/tilt from room coordinates |
 | `vision.py` | Find ArUco markers; convert image pixels to tabletop centimetres |
 | `camera.py` | Grab a frame with ffmpeg |
+| `table.py` | Learn a head's aim on the tabletop from measured spots |
 | `session.py` | Track the lit head and positions; apply the safety rules |
 | `server.py` | Define the MCP tools, resources and prompts |
 
@@ -116,13 +132,16 @@ Safety rules:
 | `nudge` | `head`, `pan_deg?`, `tilt_deg?` | Move relative to the current position, at most 10° per axis |
 | `capture_frame` | `crop?` | Return a camera image that shows the current light (about 10 s) |
 | `measure_beam` | `head` | Blink the beam to find its spot; return its pixel and, on the table, its position in cm (about 25 s) |
+| `calibrate_table` | `head`, `dim_percent?` | Measure about 8 spots on the table and learn to aim anywhere on it (about 2 minutes); saves nothing |
+| `aim_at_table` | `head`, `x_cm`, `y_cm` | Move to a point on the table; needs `calibrate_table` first |
+| `save_table_targets` | `head`, `points?` | Create or update table targets in `pois.json`; defaults to the four corner markers |
 | `save_position` | `head`, `target_id` | Save the current pan/tilt; return the old and new values |
 
 Every move waits for the head to arrive, based on `travel_time_ms` in `fixtures.json`, then returns the new position. Positions are the values sent: DMX gives no feedback.
 
 `aim_at` gives only a starting point. Against the saved positions, the estimate is typically off by 7–9° in pan and 4–5° in tilt, and by much more for ceiling targets.
 
-`save_position` is the only tool that writes files, and your MCP client's permission prompt is the confirmation step. **Do not auto-allow it.** Commit `rigs/` before calibrating, so that you can get the old positions back.
+Only `save_position` and `save_table_targets` write files, and your MCP client's permission prompt is the confirmation step. **Do not auto-allow them.** Commit `rigs/` before calibrating, so that you can get the old positions back.
 
 ### Resources
 
@@ -155,21 +174,24 @@ The image lags: captures were 4–5 s old when tested. After any change to the l
 
 Print `rigs/darkblue-office/assets/aruco_markers.pdf` at 100% on matte paper and keep the white borders. The markers use the `DICT_4X4_50` dictionary.
 
-| ID | Size | Place |
-|---|---|---|
-| 0 | 6 cm | Table, piano end, sofa side |
-| 1 | 6 cm | Table, piano end, desk side |
-| 2 | 6 cm | Table, whiteboard end, sofa side |
-| 3 | 6 cm | Table, whiteboard end, desk side |
-| 10, 11, 12 | 10 cm | Sofa left, centre, right (not placed yet) |
+| ID | Size | Place | Target |
+|---|---|---|---|
+| 0 | 6 cm | Table, back right | `table_back_right` |
+| 1 | 6 cm | Table, back left | `table_back_left` |
+| 2 | 6 cm | Table, front right | `table_front_right` |
+| 3 | 6 cm | Table, front left | `table_front_left` |
+| 10, 11, 12 | 10 cm | Sofa left, centre, right (not placed yet) | – |
+
+The printed labels use older wording: piano end is back, board end is front, desk side is left, sofa side is right.
 
 With the four table markers visible, a beam spot's pixel position converts to centimetres on the tabletop (95 × 45 cm). Marker centres are estimated from the table size, to about 1 cm. If the table or a marker moves, capture a new frame first.
 
 ## Open points
 
 - Table targets: `table_left` and `table_right` are 1.35 m apart in `pois.json`, but the table is 0.95 m long. Their `location` values need correcting.
-- DMX addresses: the floor plan image disagrees with `dmx_patch.json` (`head_prism_l` is 42 in one and 14 in the other). This design uses `dmx_patch.json`; check it on the hardware first.
+- DMX addresses: `head_prism_l` is confirmed at 14, as in `dmx_patch.json`; the floor plan image (42) is outdated. The other heads are not checked yet.
+- Table position: the room location of the table targets assumes `table_center` in `pois.json` is right. It does not affect pan/tilt.
+- The `head_el150` beam is wider than the table, so `calibrate_table` refuses it.
 - Camera delay: measure it with a real light, then lower `delay_s`.
-- The Art-Net node did not answer on the network on 2026-12-26.
 - Speed channel: is 0 the fastest movement on both head models?
 - Tilt limit: 10 saved positions have tilt exactly 0, so those targets may be out of the head's reach.

@@ -44,7 +44,8 @@ def test_over_stdio(rx):
             names = {t.name for t in (await c.list_tools()).tools}
             assert names == {"start_session", "stop_session", "get_state", "set_beam",
                              "move_to_target", "aim_at", "set_position", "nudge",
-                             "capture_frame", "measure_beam", "save_position"}
+                             "capture_frame", "measure_beam", "save_position",
+                             "calibrate_table", "aim_at_table", "save_table_targets"}
             assert len((await c.list_prompts()).prompts) == 2
             text = (await c.read_resource("rig://darkblue-office/targets")).contents[0].text
             assert any(t["id"] == "mic" for t in json.loads(text))

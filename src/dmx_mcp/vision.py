@@ -50,10 +50,18 @@ class TablePlane:
         return tuple(map(float, _project(np.linalg.inv(self._to_cm), [[x, y]])[0]))
 
 
-def find_beam(dark: np.ndarray, lit: np.ndarray, min_change: int = 25) -> dict | None:
-    """Locate the light spot by comparing a frame without the beam to one with it."""
+def find_beam(dark: np.ndarray, lit: np.ndarray, min_change: int = 25,
+              region: np.ndarray | None = None) -> dict | None:
+    """Locate the light spot by comparing a frame without the beam to one with it.
+
+    region is an optional polygon (pixels) to search in.
+    """
     diff = cv2.subtract(cv2.cvtColor(lit, cv2.COLOR_BGR2GRAY), cv2.cvtColor(dark, cv2.COLOR_BGR2GRAY))
     diff = cv2.GaussianBlur(diff, (0, 0), 4)
+    if region is not None:
+        mask = np.zeros_like(diff)
+        cv2.fillPoly(mask, [np.round(region).astype(np.int32)], 255)
+        diff[mask == 0] = 0
     peak = float(diff.max())
     if peak < min_change:
         return None
@@ -64,5 +72,6 @@ def find_beam(dark: np.ndarray, lit: np.ndarray, min_change: int = 25) -> dict |
     ys, xs = np.nonzero(labels == best)
     w = diff[ys, xs].astype(float)
     x, y, width, height = (int(v) for v in stats[best, :4])
-    return {"pixel": (float(np.average(xs, weights=w)), float(np.average(ys, weights=w))),
+    outline = cv2.convexHull(np.column_stack([xs, ys]).astype(np.int32))[:, 0]
+    return {"outline": outline, "pixel": (float(np.average(xs, weights=w)), float(np.average(ys, weights=w))),
             "box": (x, y, width, height), "brightness_gain": round(peak)}

@@ -1,13 +1,17 @@
 """One calibration session: which head is lit, where it points, and the safety rules."""
 
 import logging
+import math
 import threading
 import time
 
-from . import camera, vision
+import numpy as np
+
+from . import camera, table as table_module, vision
 from .artnet import ArtNetSender
 from .geometry import AimModel, clamp, deg_to_raw, raw_to_deg
 from .rig import Rig
+from .table import TableAim
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +30,7 @@ class Session:
         self.active: str | None = None
         self.beam: dict | None = None  # None: every beam is off
         self._aim: dict[str, AimModel] = {}
+        self._table: dict[str, TableAim] = {}  # heads calibrated on the table
         self._lock = threading.RLock()
         self._stopped = threading.Event()
         self._changed_at = 0.0  # when the light last changed
@@ -185,14 +190,17 @@ class Session:
             self.unsaved.discard(head_id)
             return result | {"target": target_id}
 
+    def _aim_model(self, head) -> AimModel:
+        if head.id not in self._aim:
+            self._aim[head.id] = AimModel(self.rig, head)
+        return self._aim[head.id]
+
     def aim_at(self, head_id: str, x: float, y: float, z: float) -> dict:
         if not all(0 <= v <= 1 for v in (x, y, z)):
             raise ValueError("x, y and z must be from 0 to 1")
         with self._lock:
             head = self._head(head_id)
-            if head_id not in self._aim:
-                self._aim[head_id] = AimModel(self.rig, head)
-            model = self._aim[head_id]
+            model = self._aim_model(head)
             return self.move(head_id, *model.estimate(x, y, z)) | {
                 "estimate": True, "typical_error_deg": {"pan": round(model.pan_error_deg, 1),
                                                         "tilt": round(model.tilt_error_deg, 1)}}
@@ -253,3 +261,109 @@ class Session:
             "offset_from_markers_cm": {i: [round(x - mx, 1), round(y - my, 1)]
                                        for i, (mx, my) in table["centers_cm"].items()}
             if on_table else None}, lit
+
+    # -- tabletop
+
+    def calibrate_table(self, head_id: str, dim_percent: float = 30) -> dict:
+        """Measure spots all over the table and learn how to aim anywhere on it."""
+        table = self.rig.markers["table"]
+        with self._lock:
+            aim = TableAim(self._aim_model(self._head(head_id)), table)
+            self._table.pop(head_id, None)
+            self.beam = None
+            self._output()
+            dark = self.capture()
+            plane = vision.TablePlane(
+                vision.detect_markers(dark, self.rig.markers["dictionary"]), table["centers_cm"])
+            self.set_beam(head_id, True, dim_percent)
+            try:
+                fit, checks = table_module.inner_points(table)
+                self._find_table(head_id, aim, dark, plane)
+                retry = [p for p in fit if not self._add_spot(head_id, aim, p, dark, plane)]
+                failed = [p for p in retry if not self._add_spot(head_id, aim, p, dark, plane)]
+                if len(failed) > 1:
+                    raise RuntimeError(f"no clean spot at {len(failed)} of {len(fit)} places on "
+                                       "the table; the beam may be too wide or blocked")
+                errors = []
+                for p in checks:
+                    spot = self._table_spot(head_id, aim.aim(*p), dark, plane)
+                    if spot is None:
+                        raise RuntimeError("the check spot was not found; calibration discarded")
+                    errors.append({"aimed_cm": _round(p), "measured_cm": _round(spot),
+                                   "error_cm": round(math.dist(p, spot), 1)})
+            finally:
+                if not self._stopped.is_set():
+                    self.beam = None
+                    self._output()
+            self._table[head_id] = aim
+            return {"head": head_id, "spots_measured": len(aim.spots), "checks": errors,
+                    "proposed_targets": self._table_targets(head_id, None)}
+
+    def _find_table(self, head_id: str, aim: TableAim, dark, plane) -> None:
+        """Get a first spot on the table, from the saved positions or the estimate."""
+        starts = [t["fixtures"][head_id] for i in ("table_center", "table_left", "table_right")
+                  if head_id in (t := self.rig.targets.get(i, {"fixtures": {}}))["fixtures"]]
+        poses = [(p["pan"], p["tilt"]) for p in starts]
+        for pose in [*poses, aim.aim(*table_module.center(aim.table))]:
+            if spot := self._table_spot(head_id, pose, dark, plane):
+                aim.add(*spot, *pose)
+                return
+        raise RuntimeError("could not find the beam on the table: aim it there with nudge and "
+                           "save table_center first")
+
+    def _add_spot(self, head_id: str, aim: TableAim, point, dark, plane) -> bool:
+        pose = aim.aim(*point)
+        spot = self._table_spot(head_id, pose, dark, plane)
+        if spot:
+            aim.add(*spot, *pose)
+        return spot is not None
+
+    def _table_spot(self, head_id: str, pose, dark, plane) -> tuple[float, float] | None:
+        """Move there and measure the spot. None if it is missing or cut off by the edge."""
+        if self.move(head_id, *pose)["clamped"]:
+            return None
+        table = self.rig.markers["table"]
+        (cx, cy), l, w = table_module.center(table), table["length_cm"] / 2, table["width_cm"] / 2
+        region = np.array([plane.to_pixel(cx + a * l, cy + b * w)
+                           for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        spot = vision.find_beam(dark, self.capture(), region=region)
+        if spot is None:
+            return None
+        outline = [plane.to_cm(*map(float, p)) for p in spot["outline"]]
+        if min(table_module.edge_distance(table, *p) for p in outline) < 0.7:
+            return None
+        return plane.to_cm(*spot["pixel"])
+
+    def _calibrated(self, head_id: str) -> TableAim:
+        self._head(head_id)
+        if head_id not in self._table:
+            raise RuntimeError(f"run calibrate_table for {head_id} first")
+        return self._table[head_id]
+
+    def _table_targets(self, head_id: str, points: dict | None) -> dict[str, dict]:
+        aim = self._calibrated(head_id)
+        table = aim.table
+        if points is None:
+            points = {i: table["centers_cm"][m] for i, m in table["targets"].items()}
+        out = {}
+        for i, (x, y) in points.items():
+            if table_module.edge_distance(table, x, y) < 0:
+                raise ValueError(f"{i}: ({x}, {y}) cm is not on the table")
+            pan, tilt = aim.aim(x, y)
+            out[i] = {"pan": pan, "tilt": tilt, "location": aim.location(x, y)}
+        return out
+
+    def aim_at_table(self, head_id: str, x_cm: float, y_cm: float) -> dict:
+        with self._lock:
+            point = self._table_targets(head_id, {"point": [x_cm, y_cm]})["point"]
+            return self.move(head_id, point["pan"], point["tilt"])
+
+    def save_table_targets(self, head_id: str, points: dict | None = None) -> dict:
+        with self._lock:
+            result = self.rig.save_targets(head_id, self._table_targets(head_id, points))
+            self._aim.pop(head_id, None)
+            return {"head": head_id, "saved": result}
+
+
+def _round(point) -> list[float]:
+    return [round(float(v), 1) for v in point]

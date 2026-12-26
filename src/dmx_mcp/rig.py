@@ -85,6 +85,39 @@ class Rig:
         return {"old": old, "new": new}
 
 
+    def save_targets(self, head_id: str, targets: dict[str, dict]) -> dict:
+        """Save several positions in pois.json at once, creating targets that don't exist.
+
+        targets: {id: {"pan", "tilt", "location"}}. An existing target keeps its other
+        heads, but its location is updated.
+        """
+        if head_id not in self.heads:
+            raise KeyError(f"unknown head: {head_id}")
+        path = self.path / "pois.json"
+        data = json.loads(path.read_text())
+        by_id = {t["id"]: t for t in data}
+        result = {}
+        for i, new in targets.items():
+            if i in self.targets and i not in by_id:
+                raise ValueError(f"{i} is a room reference point, not a table target")
+            position = {"pan": new["pan"], "tilt": new["tilt"]}
+            for v in position.values():
+                if type(v) is not int or not 0 <= v <= POSITION_MAX:
+                    raise ValueError(f"{i}: position must be from 0 to {POSITION_MAX}: {v!r}")
+            if i not in by_id:
+                by_id[i] = {"id": i, "name": i.replace("_", " ").title(),
+                            "location": {}, "fixtures": {}}
+                data.append(by_id[i])
+            result[i] = {"old": by_id[i]["fixtures"].get(head_id), "new": position}
+            by_id[i]["location"] = new["location"]
+            by_id[i]["fixtures"][head_id] = position
+        _write_atomic(path, json.dumps(data, indent=POSITION_FILES["pois.json"],
+                                       ensure_ascii=False))
+        for i in targets:
+            self.targets[i] = by_id[i]
+        return result
+
+
 def _write_atomic(path: Path, text: str) -> None:
     if path.read_text().endswith("\n"):
         text += "\n"

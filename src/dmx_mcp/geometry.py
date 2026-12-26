@@ -64,11 +64,16 @@ class AimModel:
         return (math.degrees(math.atan2(d[side], -d["z"])),
                 math.degrees(math.atan2(along, math.hypot(d[side], d["z"]))))
 
-    def estimate(self, x: float, y: float, z: float) -> tuple[int, int]:
-        """Raw pan/tilt for normalized room coordinates. May need clamping."""
+    def estimate_deg(self, x: float, y: float, z: float) -> tuple[float, float]:
+        """Pan/tilt in degrees for normalized room coordinates. May be out of range."""
         az, el = self._direction(x, y, z)
         pan = self.pan_sign * az + self.pan_offset
         # The same direction can be reached a full turn apart: stay near the usual range.
         turns = [p for k in range(-2, 3) if 0 <= (p := pan + 360 * k) <= self.pan_range]
         pan = min(turns, key=lambda p: abs(p - self.usual_pan))
-        return deg_to_raw(pan, self.pan_range), deg_to_raw(el + self.tilt_offset, self.tilt_range)
+        return pan, el + self.tilt_offset
+
+    def estimate(self, x: float, y: float, z: float) -> tuple[int, int]:
+        """Raw pan/tilt for normalized room coordinates. May need clamping."""
+        pan, tilt = self.estimate_deg(x, y, z)
+        return deg_to_raw(pan, self.pan_range), deg_to_raw(tilt, self.tilt_range)
