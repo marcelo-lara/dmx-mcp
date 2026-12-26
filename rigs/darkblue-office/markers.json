@@ -1,0 +1,24 @@
+{
+  "dictionary": "DICT_4X4_50",
+  "table": {
+    "length_cm": 95,
+    "width_cm": 45,
+    "marker_size_cm": 6,
+    "origin": "centre of marker 0 (back right); x runs to the front, y to the left",
+    "source": "table size from operator 2026-12-26; marker centres estimated from it (about 1 cm error), not measured",
+    "centers_cm": {
+      "0": [0, 0],
+      "1": [0, 38.5],
+      "2": [88.5, 0],
+      "3": [88.5, 38.5]
+    },
+    "targets": {
+      "table_back_right": "0",
+      "table_back_left": "1",
+      "table_front_right": "2",
+      "table_front_left": "3"
+    },
+    "center_m": [2.45, 2.6, 0.45],
+    "center_source": "taken from the location of table_center in pois.json, not measured"
+  }
+}
