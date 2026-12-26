@@ -52,9 +52,9 @@ The 8 corners also appear in `pois.json` under other ids (`ref_0_0_0` is `floor_
 
 | Head | Start address | Beam angle | Beam on |
 |---|---|---|---|
-| `head_prism_l` | 14 | 1.72° | `dim` above 0 |
-| `head_prism_r` | 26 | 1.72° | `dim` above 0 |
-| `head_el150` | 1 | 13° | `shutter` 255 and `dim` above 0 |
+| `head_prism_l` | 14 | 2.6° | `dim` above 0 |
+| `head_prism_r` | 26 | 2.6° | `dim` above 0 |
+| `head_el150` | 1 | 11.5° | `shutter` 255 and `dim` above 0 |
 
 ### Coordinates
 

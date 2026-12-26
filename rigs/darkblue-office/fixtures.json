@@ -23,7 +23,7 @@
     "meta": {
       "pan_range_deg": 540,
       "tilt_range_deg": 180,
-      "beam_angle_deg": 1.72,
+      "beam_angle_deg": 2.6,
       "output": 7.2,
       "prism": { "rings": [{ "facets": 8, "radius_beams": 1.4 }, { "facets": 16, "radius_beams": 2.6 }], "swing_ms": 320, "spin_latency_ms": 30 },
       "gobo_spread_factor": 1,
@@ -120,7 +120,7 @@
     "meta": {
       "pan_range_deg": 540,
       "tilt_range_deg": 180,
-      "beam_angle_deg": 13,
+      "beam_angle_deg": 11.5,
       "output": 3.6,
       "gobo_spread_factor": 1,
       "dimmer_curve": { "type": "linear" },
