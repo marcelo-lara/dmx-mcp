@@ -6,7 +6,7 @@ An MCP server for calibrating the pan/tilt positions of moving heads in real tim
 
 It does not run shows: there are no cues, effects or playback.
 
-**Status:** working on the real rig. All three heads are calibrated on the table, with 0.3–1.3 cm error at the check points.
+**Status:** working on the real rig. All three heads are calibrated on the table, with 0.4–1.8 cm error at the check points.
 
 Setup (needs `uv` and `ffmpeg`):
 
