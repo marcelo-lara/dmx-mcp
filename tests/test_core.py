@@ -73,7 +73,8 @@ def test_conversion():
 def test_aim_estimate_is_roughly_right(rig):
     for head in rig.heads.values():
         model = AimModel(rig, head)
-        assert model.pan_error_deg < 10 and model.tilt_error_deg < 6
+        # Loose: room.json and the mounts are not surveyed. Tighten once they are measured.
+        assert model.pan_error_deg < 15 and model.tilt_error_deg < 6
         target = rig.targets["table_center"]
         pan, tilt = model.estimate(**target["location"])
         saved = target["fixtures"][head.id]

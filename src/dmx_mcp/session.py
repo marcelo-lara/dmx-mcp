@@ -19,6 +19,8 @@ START_POSITION = 32768
 MAX_NUDGE_DEG = 10
 IDLE_TIMEOUT_S = 300
 SETTLE_MARGIN_S = 0.5
+WIDE_BEAM_DEG = 5  # wider beams spill over the table: use their edge, not their middle
+MAX_EDGE_ERROR_DEG = 0.25
 
 
 class Session:
@@ -30,7 +32,9 @@ class Session:
         self.active: str | None = None
         self.beam: dict | None = None  # None: every beam is off
         self._aim: dict[str, AimModel] = {}
-        self._table: dict[str, TableAim] = {}  # heads calibrated on the table
+        self._beam_deg: float | None = None  # while calibrating a wide beam
+        self._seen: list[dict] = []  # the beam edges measured so far
+        self._table: dict[str, TableAim | table_module.HeadPose] = {}  # heads calibrated on the table
         self._lock = threading.RLock()
         self._stopped = threading.Event()
         self._changed_at = 0.0  # when the light last changed
@@ -241,17 +245,21 @@ class Session:
                 if not self._stopped.is_set():
                     self._output()
             lit = self.capture()
-        spot = vision.find_beam(dark, lit)
-        if spot is None:
-            return {"found": False}, lit
-        result = {"found": True, "pixel": [round(v) for v in spot["pixel"]],
-                  "box": list(spot["box"]), "brightness_gain": spot["brightness_gain"]}
-        table = self.rig.markers["table"]
+        table, plane, note = self.rig.markers["table"], None, None
         try:
             plane = vision.TablePlane(
                 vision.detect_markers(dark, self.rig.markers["dictionary"]), table["centers_cm"])
         except ValueError as e:
-            return result | {"table_cm": None, "note": str(e)}, lit
+            note = str(e)
+        # Look on the table first: elsewhere, a larger area may have become brighter.
+        spot = plane and vision.find_beam(dark, lit, 60, _table_region(plane, table))
+        spot = spot or vision.find_beam(dark, lit)
+        if spot is None:
+            return {"found": False}, lit
+        result = {"found": True, "pixel": [round(v) for v in spot["pixel"]],
+                  "box": list(spot["box"]), "brightness_gain": spot["brightness_gain"]}
+        if plane is None:
+            return result | {"table_cm": None, "note": note}, lit
         x, y = plane.to_cm(*spot["pixel"])
         cx, cy = (sum(c[i] for c in table["centers_cm"].values()) / 4 for i in (0, 1))
         on_table = (abs(x - cx) <= table["length_cm"] / 2 and abs(y - cy) <= table["width_cm"] / 2)
@@ -264,40 +272,105 @@ class Session:
 
     # -- tabletop
 
-    def calibrate_table(self, head_id: str, dim_percent: float = 30) -> dict:
+    def calibrate_table(self, head_id: str, dim_percent: float | None = None) -> dict:
         """Measure spots all over the table and learn how to aim anywhere on it."""
         table = self.rig.markers["table"]
         with self._lock:
             aim = TableAim(self._aim_model(self._head(head_id)), table)
+            wide = self._is_wide(head_id)
+            self._beam_deg, self._seen = None, []
             self._table.pop(head_id, None)
             self.beam = None
             self._output()
-            dark = self.capture()
-            plane = vision.TablePlane(
-                vision.detect_markers(dark, self.rig.markers["dictionary"]), table["centers_cm"])
-            self.set_beam(head_id, True, dim_percent)
+            for left in (2, 1, 0):  # a bad frame or a passer-by can hide the markers
+                dark = self.capture()
+                markers = vision.detect_markers(dark, self.rig.markers["dictionary"])
+                try:
+                    plane = vision.TablePlane(markers, table["centers_cm"])
+                    break
+                except ValueError:
+                    if not left:
+                        raise
+            self.set_beam(head_id, True, dim_percent or (100 if wide else 5))
             try:
                 fit, checks = table_module.inner_points(table)
                 self._find_table(head_id, aim, dark, plane)
+                if wide:  # in the middle hardly any edge shows
+                    fit = fit[:4]
                 retry = [p for p in fit if not self._add_spot(head_id, aim, p, dark, plane)]
                 failed = [p for p in retry if not self._add_spot(head_id, aim, p, dark, plane)]
                 if len(failed) > 1:
                     raise RuntimeError(f"no clean spot at {len(failed)} of {len(fit)} places on "
                                        "the table; the beam may be too wide or blocked")
+                if wide:
+                    aim_result, size = self._solve_wide(head_id, table)
+                else:
+                    aim_result = aim
                 errors = []
                 for p in checks:
-                    spot = self._table_spot(head_id, aim.aim(*p), dark, plane)
+                    spot = (self._check_wide(head_id, aim_result, size["beam_deg"], p, dark, plane)
+                            if wide else self._table_spot(head_id, aim.aim(*p), dark, plane))
                     if spot is None:
                         raise RuntimeError("the check spot was not found; calibration discarded")
                     errors.append({"aimed_cm": _round(p), "measured_cm": _round(spot),
                                    "error_cm": round(math.dist(p, spot), 1)})
+                if not wide:
+                    self.set_beam(head_id, True, 2)  # the less glare, the truer the size
+                    size = self._beam_size(head_id, aim, dark, plane)
             finally:
                 if not self._stopped.is_set():
                     self.beam = None
                     self._output()
-            self._table[head_id] = aim
-            return {"head": head_id, "spots_measured": len(aim.spots), "checks": errors,
+            self._table[head_id] = aim_result
+            return {"head": head_id, "spots_measured": len(self._seen) if wide else len(aim.spots), "checks": errors,
+                    "beam": {k: round(v, 2) for k, v in size.items() if k != "center"},
                     "proposed_targets": self._table_targets(head_id, None)}
+
+    def _is_wide(self, head_id: str) -> bool:
+        return self.rig.heads[head_id].model["meta"]["beam_angle_deg"] > WIDE_BEAM_DEG
+
+    def _solve_wide(self, head_id: str, table: dict) -> tuple[table_module.HeadPose, dict]:
+        """Work out aim and beam size of a wide beam from all the edges seen so far."""
+        head, angle, error = table_module.solve_head(
+            self._aim_model(self.rig.heads[head_id]), table, self._seen)
+        if error > MAX_EDGE_ERROR_DEG:
+            raise RuntimeError(f"the beam's edges do not fit together (error {error:.2f} deg)")
+        distance = math.dist(head.position, (*table_module.center(table), 0))
+        return head, {"beam_deg": angle, "error_deg": error,
+                      "width_cm": 2 * distance * math.tan(math.radians(angle / 2))}
+
+    def _check_wide(self, head_id: str, head, beam_deg: float, point, dark, plane):
+        """Aim at a point and measure where the middle of a wide spot really is."""
+        table = self.rig.markers["table"]
+        self.move(head_id, *head.aim(*point))
+        seen = vision.beam_edge(dark, self.capture(), plane, table)
+        if seen is None or len(seen["edge"]) < 60:
+            return None
+        return table_module.fit_beam(seen["edge"], seen["inside"], head.position, beam_deg)["center"]
+
+    def _fit_edge(self, head_id: str, dark, plane, beam_deg: float | None, at=None) -> dict | None:
+        table = self.rig.markers["table"]
+        # A narrow beam glares on the table, so only its bright core counts. A wide one is even.
+        cut = 0.5 if self._is_wide(head_id) else 0.8
+        seen = vision.beam_edge(dark, self.capture(), plane, table, cut)
+        if seen is None or len(seen["edge"]) < 60:
+            return None
+        if at is None:
+            at = table_module.head_position(self.rig, self.rig.heads[head_id], table)
+        fit = table_module.fit_beam(seen["edge"], seen["inside"], at, beam_deg)
+        if fit["error_deg"] > MAX_EDGE_ERROR_DEG:
+            return None
+        self._seen.append(seen | {"pose": self.positions[head_id]})
+        return fit
+
+    def _beam_size(self, head_id: str, aim: TableAim, dark, plane) -> dict:
+        """Beam angle, and spot width across the beam, at the middle of the table."""
+        # The recorded mounting position can be off, which would distort the angle.
+        at = table_module.solve_position(aim.model, aim.table, [s[:2] for s in aim.spots], aim.poses)
+        self.move(head_id, *aim.aim(*table_module.center(aim.table)))
+        if (fit := self._fit_edge(head_id, dark, plane, None, at)) is None:
+            raise RuntimeError("the edge of the beam is not clear enough to measure its size")
+        return fit
 
     def _find_table(self, head_id: str, aim: TableAim, dark, plane) -> None:
         """Get a first spot on the table, from the saved positions or the estimate."""
@@ -322,11 +395,13 @@ class Session:
         """Move there and measure the spot. None if it is missing or cut off by the edge."""
         if self.move(head_id, *pose)["clamped"]:
             return None
+        if self._is_wide(head_id):
+            fit = self._fit_edge(head_id, dark, plane, self._beam_deg)
+            if fit and self._beam_deg is None:
+                self._beam_deg = fit["beam_deg"]  # rough, until more spots are seen
+            return fit and fit["center"]
         table = self.rig.markers["table"]
-        (cx, cy), l, w = table_module.center(table), table["length_cm"] / 2, table["width_cm"] / 2
-        region = np.array([plane.to_pixel(cx + a * l, cy + b * w)
-                           for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
-        spot = vision.find_beam(dark, self.capture(), region=region)
+        spot = vision.find_beam(dark, self.capture(), region=_table_region(plane, table))
         if spot is None:
             return None
         outline = [plane.to_cm(*map(float, p)) for p in spot["outline"]]
@@ -334,15 +409,14 @@ class Session:
             return None
         return plane.to_cm(*spot["pixel"])
 
-    def _calibrated(self, head_id: str) -> TableAim:
+    def _calibrated(self, head_id: str) -> "TableAim | table_module.HeadPose":
         self._head(head_id)
         if head_id not in self._table:
             raise RuntimeError(f"run calibrate_table for {head_id} first")
         return self._table[head_id]
 
     def _table_targets(self, head_id: str, points: dict | None) -> dict[str, dict]:
-        aim = self._calibrated(head_id)
-        table = aim.table
+        aim, table = self._calibrated(head_id), self.rig.markers["table"]
         if points is None:
             points = {i: table["centers_cm"][m] for i, m in table["targets"].items()}
         out = {}
@@ -350,7 +424,7 @@ class Session:
             if table_module.edge_distance(table, x, y) < 0:
                 raise ValueError(f"{i}: ({x}, {y}) cm is not on the table")
             pan, tilt = aim.aim(x, y)
-            out[i] = {"pan": pan, "tilt": tilt, "location": aim.location(x, y)}
+            out[i] = {"pan": pan, "tilt": tilt, "location": table_module.location(self.rig, table, x, y)}
         return out
 
     def aim_at_table(self, head_id: str, x_cm: float, y_cm: float) -> dict:
@@ -363,6 +437,13 @@ class Session:
             result = self.rig.save_targets(head_id, self._table_targets(head_id, points))
             self._aim.pop(head_id, None)
             return {"head": head_id, "saved": result}
+
+
+def _table_region(plane, table: dict) -> np.ndarray:
+    """The tabletop outline, in pixels."""
+    (cx, cy), l, w = table_module.center(table), table["length_cm"] / 2, table["width_cm"] / 2
+    return np.array([plane.to_pixel(cx + a * l, cy + b * w)
+                     for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
 
 
 def _round(point) -> list[float]:

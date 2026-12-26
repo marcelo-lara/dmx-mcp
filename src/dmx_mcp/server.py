@@ -28,7 +28,7 @@ Calibrates the pan/tilt of real moving heads, live, in a room where people may b
 Loop: start_session, set_beam, move_to_target, then measure_beam or capture_frame, nudge, repeat.
 Before turning a beam on, ask the user whether people are clear of the beam's path.
 Call save_position only after the user has said that this exact position is right.
-Images can take about 10 seconds: the camera stream lags, and the tools wait for it.
+Images take a few seconds: the tools wait until the camera shows the current light.
 The effect of a nudge on the image differs per head and target: make a small one and measure.
 Directions follow the room: back = stage/piano (y 0), front = whiteboard (y 1), left = desks (x 0),
 right = sofa/door (x 1). Name new targets like table_front_left.
@@ -178,7 +178,7 @@ def nudge(head: str, pan_deg: float = 0, tilt_deg: float = 0) -> dict:
 
 @mcp.tool(annotations=ToolAnnotations(read_only_hint=True), structured_output=False)
 def capture_frame(crop: list[int] | None = None) -> list:
-    """Return a camera image that shows the current light. Takes about 10 seconds.
+    """Return a camera image that shows the current light. Takes a few seconds.
 
     crop is [x, y, width, height] in full-resolution pixels, for more detail.
     """
@@ -202,7 +202,7 @@ def capture_frame(crop: list[int] | None = None) -> list:
 
 @mcp.tool(structured_output=False)
 def measure_beam(head: str) -> list:
-    """Find the lit head's spot by blinking the beam. Takes about 25 seconds.
+    """Find the lit head's spot by blinking the beam. Takes about 10 seconds.
 
     Returns its full-resolution pixel and, on the table, its position in cm: x from
     marker 0 (back right) to the front, y from it to the left. The image shows the spot found,
@@ -223,11 +223,11 @@ def measure_beam(head: str) -> list:
 
 
 @_tool()
-def calibrate_table(head: str, dim_percent: float = 30) -> dict:
-    """Learn to aim a head anywhere on the tabletop. Takes about 2 minutes; saves nothing.
+def calibrate_table(head: str, dim_percent: float | None = None) -> dict:
+    """Learn to aim a head anywhere on the tabletop. Takes about 1 minute; saves nothing.
 
     Turns on the beam, moves it to about 8 places on the table, measures each with the camera and
-    turns it off. Returns the aiming error at two check points, and proposed pan/tilt values for
+    turns it off. Returns the aiming error at two check points, the measured beam size, and proposed pan/tilt values for
     the table corners. All four table markers must be visible. Ask whether people are clear first.
     """
     return _current().calibrate_table(head, dim_percent)

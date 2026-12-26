@@ -6,7 +6,7 @@ An MCP server for calibrating the pan/tilt positions of moving heads in real tim
 
 It does not run shows: there are no cues, effects or playback.
 
-**Status:** working on the real rig: `head_prism_l` has been moved and measured on the table. Tabletop calibration has only been tested in simulation.
+**Status:** working on the real rig. All three heads are calibrated on the table, with 0.3–1.3 cm error at the check points.
 
 Setup (needs `uv` and `ffmpeg`):
 
@@ -130,16 +130,16 @@ Safety rules:
 | `aim_at` | `head`, `x`, `y`, `z` | Move to a position estimated from normalized room coordinates |
 | `set_position` | `head`, `pan`, `tilt` | Move to absolute 16-bit values |
 | `nudge` | `head`, `pan_deg?`, `tilt_deg?` | Move relative to the current position, at most 10° per axis |
-| `capture_frame` | `crop?` | Return a camera image that shows the current light (about 10 s) |
-| `measure_beam` | `head` | Blink the beam to find its spot; return its pixel and, on the table, its position in cm (about 25 s) |
-| `calibrate_table` | `head`, `dim_percent?` | Measure about 8 spots on the table and learn to aim anywhere on it (about 2 minutes); saves nothing |
+| `capture_frame` | `crop?` | Return a camera image that shows the current light (a few seconds) |
+| `measure_beam` | `head` | Blink the beam to find its spot; return its pixel and, on the table, its position in cm (about 10 s) |
+| `calibrate_table` | `head`, `dim_percent?` | Measure about 8 spots on the table, learn to aim anywhere on it, and measure the beam size (about 1 minute); saves nothing |
 | `aim_at_table` | `head`, `x_cm`, `y_cm` | Move to a point on the table; needs `calibrate_table` first |
 | `save_table_targets` | `head`, `points?` | Create or update table targets in `pois.json`; defaults to the four corner markers |
 | `save_position` | `head`, `target_id` | Save the current pan/tilt; return the old and new values |
 
 Every move waits for the head to arrive, based on `travel_time_ms` in `fixtures.json`, then returns the new position. Positions are the values sent: DMX gives no feedback.
 
-`aim_at` gives only a starting point. Against the saved positions, the estimate is typically off by 7–9° in pan and 4–5° in tilt, and by much more for ceiling targets.
+`aim_at` gives only a starting point. Against the saved positions, the estimate is typically off by 7–11° in pan and 4–5° in tilt, and by much more for ceiling targets.
 
 Only `save_position` and `save_table_targets` write files, and your MCP client's permission prompt is the confirmation step. **Do not auto-allow them.** Commit `rigs/` before calibrating, so that you can get the old positions back.
 
@@ -168,7 +168,7 @@ capture a frame by
 
 The stream is 2688×1664 HEVC at 20 fps. `capture_frame` runs ffmpeg itself and shrinks the image, unless `crop` asks for one region at full detail.
 
-The image lags: captures were 4–5 s old when tested. After any change to the light, the capture tools therefore wait `delay_s` (9 s) before taking a frame, so they never show the previous beam position. Once the lights work, time the real delay and lower `delay_s`.
+After any change to the light, the capture tools wait `delay_s` (2 s) before taking a frame, so they never show the previous beam position. The camera's own clock is a few seconds slow, so don't use its timestamp to judge the delay.
 
 ### ArUco markers
 
@@ -184,14 +184,15 @@ Print `rigs/darkblue-office/assets/aruco_markers.pdf` at 100% on matte paper and
 
 The printed labels use older wording: piano end is back, board end is front, desk side is left, sofa side is right.
 
+`calibrate_table` finds a narrow beam by its bright centre, at 5% brightness because the table is shiny. The `head_el150` spot is wider than the table, so it is found by fitting its visible edge instead, which also gives the head's real position and beam angle.
+
 With the four table markers visible, a beam spot's pixel position converts to centimetres on the tabletop (95 × 45 cm). Marker centres are estimated from the table size, to about 1 cm. If the table or a marker moves, capture a new frame first.
 
 ## Open points
 
 - Table targets: `table_left` and `table_right` are 1.35 m apart in `pois.json`, but the table is 0.95 m long. Their `location` values need correcting.
-- DMX addresses: `head_prism_l` is confirmed at 14, as in `dmx_patch.json`; the floor plan image (42) is outdated. The other heads are not checked yet.
+- DMX addresses: `head_prism_l` is confirmed at 14, as in `dmx_patch.json`; the floor plan image (42) is outdated. The other two heads also respond at their patch addresses.
 - Table position: the room location of the table targets assumes `table_center` in `pois.json` is right. It does not affect pan/tilt.
-- The `head_el150` beam is wider than the table, so `calibrate_table` refuses it.
-- Camera delay: measure it with a real light, then lower `delay_s`.
+- Room size: the calibrated heads are much closer to the table than `mount.position_m` and the 5 × 5 m in `room.json` say. The two prism heads come out about 2.8 m apart, not 4.4 m, so the room may be nearer 3.4 m wide. Measure it: this probably causes much of the `aim_at` error.
 - Speed channel: is 0 the fastest movement on both head models?
 - Tilt limit: 10 saved positions have tilt exactly 0, so those targets may be out of the head's reach.

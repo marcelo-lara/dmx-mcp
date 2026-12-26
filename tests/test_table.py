@@ -10,7 +10,7 @@ import pytest
 
 from dmx_mcp import camera
 from dmx_mcp.geometry import AimModel
-from dmx_mcp.table import TableAim, edge_distance
+from dmx_mcp.table import TableAim, edge_distance, head_position
 from test_session import lit, s  # noqa: F401
 
 PIXELS = np.float32([[453, 1319], [625, 1492], [905, 919], [1092, 1032]])
@@ -20,6 +20,11 @@ PIXELS = np.float32([[453, 1319], [625, 1492], [905, 919], [1092, 1032]])
 def world(s, monkeypatch):  # noqa: F811
     """A camera that shows the table, its markers and the spot of a slightly different rig."""
     table = s.rig.markers["table"]
+    path = s.rig.path / "pois.json"  # start without the corner targets
+    path.write_text(json.dumps(
+        [t for t in json.loads(path.read_text()) if t["id"] not in table["targets"]], indent=2))
+    for i in table["targets"]:
+        s.rig.targets.pop(i, None)
     s.spot_radius = 5
     d = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
     k, m = 20, 10
@@ -30,6 +35,7 @@ def world(s, monkeypatch):  # noqa: F811
         cx, cy = int((x + m) * k), int((y + m) * k)
         flat[cy - 80:cy + 80, cx - 80:cx + 80] = 255
         flat[cy - 60:cy + 60, cx - 60:cx + 60] = cv2.aruco.generateImageMarker(d, int(i), 120)[..., None]
+    gy, gx = np.mgrid[:60 * k, :110 * k]
     truth = {}
     for name, head in s.rig.heads.items():
         model = copy.deepcopy(AimModel(s.rig, head))
@@ -49,7 +55,13 @@ def world(s, monkeypatch):  # noqa: F811
 
     def fake_capture(url):
         img = flat.copy()
-        if on := lit(s):
+        if (on := lit(s)) == ["head_el150"]:  # a wide, dim cone, cut off by the table
+            pos = head_position(s.rig, truth["head_el150"].model.head, table)
+            axis = np.array([*spot_at(on[0]), 0]) - pos
+            rays = np.dstack([gx / k - m, gy / k - m, 0 * gx]) - pos
+            cos = rays @ axis / np.linalg.norm(rays, axis=-1) / np.linalg.norm(axis)
+            img[cos > math.cos(math.radians(11.3 / 2))] += 50
+        elif on:
             x, y = spot_at(on[0])
             cv2.circle(img, (int((x + m) * k), int((y + m) * k)), s.spot_radius * k, (250,) * 3, -1)
         return cv2.warpPerspective(img, h, (2688, 1664), flags=cv2.INTER_AREA)
@@ -66,7 +78,7 @@ def test_calibrate_and_save_corners(world, head):
     s.rig.targets["table_center"]["fixtures"][head] = {"pan": pose[0], "tilt": pose[1]}
     r = s.calibrate_table(head)
     assert r["spots_measured"] >= 5 and all(c["error_cm"] < 1 for c in r["checks"])
-    assert lit(s) == []
+    assert lit(s) == [] and r["beam"]["width_cm"] == pytest.approx(9.5, abs=1.5)
     before = json.loads((s.rig.path / "pois.json").read_text())
     s.save_table_targets(head)
     after = json.loads((s.rig.path / "pois.json").read_text())
@@ -79,6 +91,20 @@ def test_calibrate_and_save_corners(world, head):
     assert back_right["name"] == "Table Back Right"
     assert back_right["location"] == pytest.approx(
         {"x": 0.5285, "y": 0.4315, "z": 0.15}, abs=0.001)
+
+
+def test_wide_beam_is_measured_by_its_edge(world):
+    s, spot_at = world  # noqa: F811
+    head = "head_el150"
+    pose = _true_pose(s, spot_at, head, (70, 12))
+    s.rig.targets["table_center"]["fixtures"][head] = {"pan": pose[0], "tilt": pose[1]}
+    r = s.calibrate_table(head)
+    assert r["beam"]["beam_deg"] == pytest.approx(11.3, abs=0.5)
+    s.save_table_targets(head)
+    table = s.rig.markers["table"]
+    for i, m in table["targets"].items():
+        s.positions[head] = tuple(s.rig.targets[i]["fixtures"][head].values())
+        assert math.dist(spot_at(head), table["centers_cm"][m]) < 3
 
 
 def _true_pose(s, spot_at, head, point):  # noqa: F811

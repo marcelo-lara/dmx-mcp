@@ -872,5 +872,97 @@
         "tilt": 16696
       }
     }
+  },
+  {
+    "id": "table_back_right",
+    "name": "Table Back Right",
+    "location": {
+      "x": 0.528,
+      "y": 0.432,
+      "z": 0.15
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 43452,
+        "tilt": 14577
+      },
+      "head_prism_r": {
+        "pan": 43668,
+        "tilt": 14029
+      },
+      "head_el150": {
+        "pan": 40498,
+        "tilt": 9078
+      }
+    }
+  },
+  {
+    "id": "table_back_left",
+    "name": "Table Back Left",
+    "location": {
+      "x": 0.452,
+      "y": 0.432,
+      "z": 0.15
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 43448,
+        "tilt": 11987
+      },
+      "head_prism_r": {
+        "pan": 43749,
+        "tilt": 16732
+      },
+      "head_el150": {
+        "pan": 41548,
+        "tilt": 9442
+      }
+    }
+  },
+  {
+    "id": "table_front_right",
+    "name": "Table Front Right",
+    "location": {
+      "x": 0.528,
+      "y": 0.608,
+      "z": 0.15
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 40689,
+        "tilt": 13695
+      },
+      "head_prism_r": {
+        "pan": 46613,
+        "tilt": 13050
+      },
+      "head_el150": {
+        "pan": 40498,
+        "tilt": 14833
+      }
+    }
+  },
+  {
+    "id": "table_front_left",
+    "name": "Table Front Left",
+    "location": {
+      "x": 0.452,
+      "y": 0.608,
+      "z": 0.15
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 40685,
+        "tilt": 11186
+      },
+      "head_prism_r": {
+        "pan": 46693,
+        "tilt": 15690
+      },
+      "head_el150": {
+        "pan": 41548,
+        "tilt": 15363
+      }
+    }
   }
 ]
