@@ -1,0 +1,50 @@
+"""Find ArUco markers and convert image pixels to tabletop centimetres."""
+
+import cv2
+import numpy as np
+
+
+def detect_markers(image: np.ndarray, dictionary: str = "DICT_4X4_50") -> dict[int, np.ndarray]:
+    """Return {id: 4x2 corner pixels}. Several passes help with small markers."""
+    aruco = cv2.aruco
+    params = aruco.DetectorParameters()
+    params.cornerRefinementMethod = aruco.CORNER_REFINE_SUBPIX
+    params.minMarkerPerimeterRate = 0.01
+    params.adaptiveThreshWinSizeMax = 53
+    detector = aruco.ArucoDetector(
+        aruco.getPredefinedDictionary(getattr(aruco, dictionary)), params)
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY) if image.ndim == 3 else image
+    contrast = cv2.createCLAHE(3, (8, 8)).apply(gray)
+    hits: dict[int, list[np.ndarray]] = {}
+    for scale in (1, 2, 3):
+        for source in (gray, contrast):
+            scaled = cv2.resize(source, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+            corners, ids, _ = detector.detectMarkers(scaled)
+            for i, c in zip([] if ids is None else ids.ravel(), corners):
+                # Map pixel centres back to the original image.
+                hits.setdefault(int(i), []).append((c[0] + 0.5) / scale - 0.5)
+    return {i: np.median(found, axis=0) for i, found in hits.items()}
+
+
+def _project(h: np.ndarray, points) -> np.ndarray:
+    return cv2.perspectiveTransform(np.asarray(points, float).reshape(-1, 1, 2), h).reshape(-1, 2)
+
+
+class TablePlane:
+    """Pixel <-> table mapping. Only valid for points on the tabletop."""
+
+    def __init__(self, markers: dict[int, np.ndarray], centers_cm: dict[str, list[float]]):
+        missing = [i for i in centers_cm if int(i) not in markers]
+        if missing:
+            raise ValueError(f"table markers not found: {', '.join(missing)}")
+        # Where the diagonals cross is the true centre, even in perspective.
+        pixels = np.float32([_project(cv2.getPerspectiveTransform(
+            np.float32([[0, 0], [1, 0], [1, 1], [0, 1]]), np.float32(markers[int(i)])),
+            [[0.5, 0.5]])[0] for i in centers_cm])
+        self._to_cm = cv2.getPerspectiveTransform(pixels, np.float32(list(centers_cm.values())))
+
+    def to_cm(self, x: float, y: float) -> tuple[float, float]:
+        return tuple(map(float, _project(self._to_cm, [[x, y]])[0]))
+
+    def to_pixel(self, x: float, y: float) -> tuple[float, float]:
+        return tuple(map(float, _project(np.linalg.inv(self._to_cm), [[x, y]])[0]))
