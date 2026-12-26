@@ -23,7 +23,9 @@ class ArtNetSender:
         self.address, self.universe, self.interval = (host, port), universe, 1 / fps
         self._data = bytearray(512)
         self._sequence = 0
+        self.error: str | None = None  # last send failure, if it still fails
         self._lock = threading.Lock()
+        self._closed = False  # after stop(), the final values must not change
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -37,12 +39,15 @@ class ArtNetSender:
             if not 1 <= addr <= 512 or not 0 <= value <= 255:
                 raise ValueError(f"invalid DMX value: channel {addr} = {value}")
         with self._lock:
+            if self._closed:
+                return
             for addr, value in channels.items():
                 self._data[addr - 1] = value
 
     def start(self) -> None:
         if self.running:
             return
+        self._closed = False
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="artnet", daemon=True)
         self._thread.start()
@@ -51,6 +56,8 @@ class ArtNetSender:
         """Apply final values, repeat them a few times (UDP may drop some), then stop."""
         if final:
             self.update(final)
+        with self._lock:
+            self._closed = True
         if self._thread:
             self._stop.set()
             self._thread.join()
@@ -72,5 +79,8 @@ class ArtNetSender:
             data = bytes(self._data)
         try:
             sock.sendto(artdmx_packet(self.universe, self._sequence, data), self.address)
+            self.error = None
         except OSError as e:  # e.g. network down: keep trying
-            log.warning("Art-Net send failed: %s", e)
+            if self.error is None:
+                log.warning("Art-Net send failed: %s", e)
+            self.error = str(e)

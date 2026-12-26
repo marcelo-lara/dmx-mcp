@@ -6,9 +6,13 @@ An MCP server for calibrating the pan/tilt positions of moving heads in real tim
 
 It does not run shows: there are no cues, effects or playback.
 
-**Status:** the core modules work and are tested. The MCP server itself (`server.py`: tools, resources, prompts) and camera capture are not implemented yet.
+**Status:** implemented and tested in software. Not yet tried on the real lights.
 
-Setup: copy `.env.example` to `.env`, set your Art-Net node, then run `uv run pytest`.
+Setup (needs `uv` and `ffmpeg`):
+
+1. Copy `.env.example` to `.env` and set your Art-Net node.
+2. Run the tests with `uv run pytest`.
+3. Open this folder in Claude Code and approve the `dmx` server from `.mcp.json`. For another client, run `uv run dmx-mcp` from this folder (stdio).
 
 The calibration loop:
 
@@ -28,7 +32,7 @@ Each rig is a folder in `rigs/`. The first one is `rigs/darkblue-office/`.
 | `dmx_patch.json` | Installed fixtures: model, DMX start address, mounting position |
 | `pois.json` | Targets (points of interest), with saved pan/tilt per head |
 | `ref_coordinates.json` | The 8 room corners, with saved pan/tilt per head |
-| `camera.json` | Camera stream: `rtsp_url` |
+| `camera.json` | Camera stream: `rtsp_url`, and `delay_s`, how far the image may lag |
 | `markers.json` | ArUco markers: table size and marker centres |
 | `assets/` | Floor plan, gobo images and printable markers |
 
@@ -82,6 +86,8 @@ Python, managed with `uv`, using the official MCP Python SDK over stdio.
 | `artnet.py` | Hold the 512-channel buffer and send it continuously over UDP from a background task |
 | `geometry.py` | Convert degrees to 16-bit values; estimate pan/tilt from room coordinates |
 | `vision.py` | Find ArUco markers; convert image pixels to tabletop centimetres |
+| `camera.py` | Grab a frame with ffmpeg |
+| `session.py` | Track the lit head and positions; apply the safety rules |
 | `server.py` | Define the MCP tools, resources and prompts |
 
 Safety rules:
@@ -89,8 +95,9 @@ Safety rules:
 - **Only sender:** stop any show software first. The server assumes nothing else is sending to the node.
 - **Explicit start:** nothing is sent until `start_session`.
 - **Heads move at start:** DMX cannot report where a head is, so `start_session` sends every head, dark, to a known position (pan and tilt at 32768).
-- **Blackout on exit:** `stop_session` and normal shutdown turn all beams off and leave the heads where they are. After a crash, the node may hold the last frame.
+- **Blackout on exit:** `stop_session` and normal shutdown turn all beams off and leave the heads where they are. This includes the client quitting. After a crash, the node may hold the last frame.
 - **Idle timeout:** the beam turns off after 5 minutes without a tool call.
+- **Dark moves:** the beam is off while a head travels to a new position. Only `nudge` keeps it on.
 - **One head at a time:** lighting a head turns the others off. The pars stay off.
 - **Reserved channels:** channels named `r_*` (including reset and auto programs) always stay at 0. No tool can change them.
 - **Limits:** pan and tilt are clamped to 0–65535, and the result says when that happened.
@@ -102,15 +109,16 @@ Safety rules:
 | `start_session` | `rig` | Load the rig and start sending, with all beams off |
 | `stop_session` | – | Blackout and stop sending |
 | `get_state` | – | Return the active head, its pan/tilt (raw and degrees), beam state, and whether the position is unsaved |
-| `set_beam` | `head`, `on`, `dim?`, `color?`, `gobo?` | Turn a head's beam on or off; defaults to open white, no gobo |
+| `set_beam` | `head`, `on`, `dim_percent?`, `color?`, `gobo?` | Turn a head's beam on or off; defaults to 30%, open white, no gobo |
 | `move_to_target` | `head`, `target_id` | Move to the saved position |
 | `aim_at` | `head`, `x`, `y`, `z` | Move to a position estimated from normalized room coordinates |
 | `set_position` | `head`, `pan`, `tilt` | Move to absolute 16-bit values |
 | `nudge` | `head`, `pan_deg?`, `tilt_deg?` | Move relative to the current position, at most 10° per axis |
-| `capture_frame` | `crop?` | Wait for the head to settle and return a camera image |
+| `capture_frame` | `crop?` | Return a camera image that shows the current light (about 10 s) |
+| `measure_beam` | `head` | Blink the beam to find its spot; return its pixel and, on the table, its position in cm (about 25 s) |
 | `save_position` | `head`, `target_id` | Save the current pan/tilt; return the old and new values |
 
-Every move returns the new position and the expected travel time, based on `travel_time_ms` in `fixtures.json`.
+Every move waits for the head to arrive, based on `travel_time_ms` in `fixtures.json`, then returns the new position. Positions are the values sent: DMX gives no feedback.
 
 `aim_at` gives only a starting point. Against the saved positions, the estimate is typically off by 7–9° in pan and 4–5° in tilt, and by much more for ceiling targets.
 
@@ -141,6 +149,8 @@ capture a frame by
 
 The stream is 2688×1664 HEVC at 20 fps. `capture_frame` runs ffmpeg itself and shrinks the image, unless `crop` asks for one region at full detail.
 
+The image lags: captures were 4–5 s old when tested. After any change to the light, the capture tools therefore wait `delay_s` (9 s) before taking a frame, so they never show the previous beam position. Once the lights work, time the real delay and lower `delay_s`.
+
 ### ArUco markers
 
 Print `rigs/darkblue-office/assets/aruco_markers.pdf` at 100% on matte paper and keep the white borders. The markers use the `DICT_4X4_50` dictionary.
@@ -159,6 +169,7 @@ With the four table markers visible, a beam spot's pixel position converts to ce
 
 - Table targets: `table_left` and `table_right` are 1.35 m apart in `pois.json`, but the table is 0.95 m long. Their `location` values need correcting.
 - DMX addresses: the floor plan image disagrees with `dmx_patch.json` (`head_prism_l` is 42 in one and 14 in the other). This design uses `dmx_patch.json`; check it on the hardware first.
-- Camera delay: `capture_frame` must also wait for the stream to catch up with the head.
+- Camera delay: measure it with a real light, then lower `delay_s`.
+- The Art-Net node did not answer on the network on 2026-12-26.
 - Speed channel: is 0 the fastest movement on both head models?
 - Tilt limit: 10 saved positions have tilt exactly 0, so those targets may be out of the head's reach.

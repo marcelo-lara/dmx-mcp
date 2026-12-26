@@ -48,3 +48,21 @@ class TablePlane:
 
     def to_pixel(self, x: float, y: float) -> tuple[float, float]:
         return tuple(map(float, _project(np.linalg.inv(self._to_cm), [[x, y]])[0]))
+
+
+def find_beam(dark: np.ndarray, lit: np.ndarray, min_change: int = 25) -> dict | None:
+    """Locate the light spot by comparing a frame without the beam to one with it."""
+    diff = cv2.subtract(cv2.cvtColor(lit, cv2.COLOR_BGR2GRAY), cv2.cvtColor(dark, cv2.COLOR_BGR2GRAY))
+    diff = cv2.GaussianBlur(diff, (0, 0), 4)
+    peak = float(diff.max())
+    if peak < min_change:
+        return None
+    count, labels, stats, _ = cv2.connectedComponentsWithStats((diff > peak / 2).astype(np.uint8))
+    # The spot is the region that gained the most light.
+    gained = np.bincount(labels.ravel(), weights=diff.ravel(), minlength=count)
+    best = 1 + int(np.argmax(gained[1:]))
+    ys, xs = np.nonzero(labels == best)
+    w = diff[ys, xs].astype(float)
+    x, y, width, height = (int(v) for v in stats[best, :4])
+    return {"pixel": (float(np.average(xs, weights=w)), float(np.average(ys, weights=w))),
+            "box": (x, y, width, height), "brightness_gain": round(peak)}

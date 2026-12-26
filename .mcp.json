@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "dmx": {
+      "command": "uv",
+      "args": ["run", "dmx-mcp"]
+    }
+  }
+}

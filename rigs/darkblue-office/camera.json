@@ -1,3 +1,4 @@
 {
-  "rtsp_url": "rtsp://homeassistant.local:8554/camera.office_cam"
+  "rtsp_url": "rtsp://homeassistant.local:8554/camera.office_cam",
+  "delay_s": 9
 }

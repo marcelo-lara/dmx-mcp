@@ -109,6 +109,8 @@ def test_sender_ends_on_final_values():
         first = rx.recv(1024)
         s.stop({512: 0})
         assert not s.running
+        s.update({512: 99})  # too late: ignored
+        assert s._data[511] == 0
         assert (first[18], first[-1]) == (10, 255)
         rx.settimeout(0.1)
         last = first
