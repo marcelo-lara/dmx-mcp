@@ -5,11 +5,13 @@ import math
 import threading
 import time
 
+import cv2
 import numpy as np
 
 from . import camera, table as table_module, vision
 from .artnet import ArtNetSender
 from .geometry import AimModel, clamp, deg_to_raw, raw_to_deg
+from .ptz import PtzCamera
 from .rig import Rig
 from .table import TableAim
 
@@ -21,10 +23,13 @@ IDLE_TIMEOUT_S = 300
 SETTLE_MARGIN_S = 0.5
 WIDE_BEAM_DEG = 5  # wider beams spill over the table: use their edge, not their middle
 MAX_EDGE_ERROR_DEG = 0.25
+STILL_PX = 2  # smaller shifts between two frames mean that the camera stands still
 
 
 class Session:
-    def __init__(self, rig: Rig, sender: ArtNetSender, idle_timeout: float = IDLE_TIMEOUT_S):
+    def __init__(self, rig: Rig, sender: ArtNetSender, idle_timeout: float = IDLE_TIMEOUT_S,
+                 ptz: PtzCamera | None = None):
+        self.ptz, self.ptz_error = ptz, None if ptz else "ONVIF_HOST is not set"
         self.rig, self.sender, self.idle_timeout = rig, sender, idle_timeout
         self.positions = {h: (START_POSITION, START_POSITION) for h in rig.heads}
         self.moved: set[str] = set()
@@ -46,6 +51,12 @@ class Session:
         with self._lock:
             self._output()
             self.sender.start()
+            if self.ptz:
+                try:
+                    self.ptz.open()
+                    self._changed_at = time.monotonic()  # day mode changes the picture
+                except RuntimeError as e:  # the lights work without it
+                    self.ptz_error = str(e)
             self._wait(max(self._travel(h) for h in self.rig.heads))
             self._touch()
             return self.state()
@@ -55,7 +66,9 @@ class Session:
         self._stopped.set()
         if self._idle:
             self._idle.cancel()
-        self.sender.stop(self._dark())
+        self.sender.stop(self._dark())  # lights first: the camera may be slow to answer
+        if self.ptz:
+            self.ptz.close()
 
     def _touch(self) -> None:
         if self._idle:
@@ -129,6 +142,7 @@ class Session:
         with self._lock:
             return {"sending": self.sender.running, "send_error": self.sender.error,
                     "active_head": self.active, "beam": self.beam,
+                    "camera_control": self.ptz_error or "ready",
                     "heads": [self.position(h) | {"unsaved": h in self.unsaved}
                               for h in self.rig.heads]}
 
@@ -231,6 +245,46 @@ class Session:
             image = camera.capture(cam["rtsp_url"])
             self._touch()
             return image
+
+    def _camera(self) -> PtzCamera:
+        if self._stopped.is_set():
+            raise RuntimeError("the session was stopped")
+        if self.ptz_error:
+            raise RuntimeError(f"the camera cannot be turned: {self.ptz_error}")
+        self._touch()
+        return self.ptz
+
+    def look_at(self, view: str):
+        """Turn the camera to a saved view. Returns (result, frame)."""
+        with self._lock:
+            self._camera().go_to(view)
+            return self._settled({"view": view})
+
+    def nudge_camera(self, direction: str, seconds: float):
+        with self._lock:
+            self._camera().nudge(direction, seconds)
+            return self._settled({"direction": direction, "seconds": seconds})
+
+    def save_view(self, name: str, overwrite: bool = False) -> dict:
+        with self._lock:
+            ptz = self._camera()
+            ptz.save_view(name, overwrite)
+            return {"saved": name, "views": ptz.views()}
+
+    def _settled(self, result: dict):
+        """Wait until two frames in a row match: the camera does not say when it has arrived."""
+        self._changed_at = time.monotonic()
+        before = self.capture()
+        for _ in range(5):
+            image = self.capture()
+            if _shift(before, image) < STILL_PX:
+                markers = {}  # noise can hide a marker in one of the frames
+                for frame in (before, image):
+                    markers |= vision.detect_markers(frame, self.rig.markers["dictionary"])
+                return result | {"markers": {i: [round(float(v)) for v in c.mean(0)]
+                                             for i, c in sorted(markers.items())}}, image
+            before = image
+        raise RuntimeError("the camera picture does not come to rest")
 
     def measure_beam(self, head_id: str):
         """Find the spot from a dark and a lit frame. Returns (result, lit frame)."""
@@ -437,6 +491,16 @@ class Session:
             result = self.rig.save_targets(head_id, self._table_targets(head_id, points))
             self._aim.pop(head_id, None)
             return {"head": head_id, "saved": result}
+
+
+def _shift(a: np.ndarray, b: np.ndarray) -> float:
+    """How far the scene moved between two frames, in pixels."""
+    scale = 4
+    small = [np.float32(cv2.cvtColor(cv2.resize(i, None, fx=1 / scale, fy=1 / scale,
+                                                interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY))
+             for i in (a, b)]
+    window = cv2.createHanningWindow(small[0].shape[::-1], cv2.CV_32F)
+    return scale * math.hypot(*cv2.phaseCorrelate(*small, window)[0])
 
 
 def _table_region(plane, table: dict) -> np.ndarray:

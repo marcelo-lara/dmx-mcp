@@ -16,7 +16,8 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 
 from .artnet import ArtNetSender
-from .config import ArtNetConfig
+from .config import ArtNetConfig, OnvifConfig
+from .ptz import PtzCamera
 from .rig import Rig
 from .session import Session
 
@@ -32,6 +33,7 @@ Images take a few seconds: the tools wait until the camera shows the current lig
 The effect of a nudge on the image differs per head and target: make a small one and measure.
 Directions follow the room: back = stage/piano (y 0), front = whiteboard (y 1), left = desks (x 0),
 right = sofa/door (x 1). Name new targets like table_front_left.
+look_at turns the camera to a saved view. Pixel positions from before a camera move no longer apply.
 Call stop_session when done."""
 
 _session: Session | None = None
@@ -113,8 +115,10 @@ def start_session(rig: str) -> dict:
         config = ArtNetConfig.load()
         loaded = Rig(_rig_path(rig))
         reachable = _answers_ping(config.host)
+        onvif = OnvifConfig.load()
         _session = current = Session(
-            loaded, ArtNetSender(config.host, config.port, config.universe))
+            loaded, ArtNetSender(config.host, config.port, config.universe),
+            ptz=PtzCamera(onvif) if onvif else None)
     state = current.start()
     result = {"node": config.host, "node_answers_ping": reachable, **state,
               "targets": list(loaded.targets)}
@@ -126,7 +130,10 @@ def start_session(rig: str) -> dict:
 
 @_tool()
 def stop_session() -> str:
-    """Turn every beam off and stop sending. The heads stay where they are."""
+    """Turn every beam off and stop sending. The heads stay where they are.
+
+    If the camera was turned, it goes back to the `table` view.
+    """
     _current()
     _stop()
     return "All beams off, sending stopped."
@@ -198,6 +205,43 @@ def capture_frame(crop: list[int] | None = None) -> list:
         return [f"Crop at x={x}, y={y}, {part.shape[1]}x{part.shape[0]}.", _jpeg(part)]
     except (ValueError, RuntimeError) as e:
         raise ToolError(str(e)) from e
+
+
+def _view(move) -> list:
+    try:
+        result, image = move()
+        return [json.dumps(result), _jpeg(image, PREVIEW_WIDTH)]
+    except (ValueError, RuntimeError) as e:
+        raise ToolError(str(e)) from e
+
+
+@mcp.tool(structured_output=False)
+def look_at(view: str) -> list:
+    """Turn the camera to a saved view, such as `table`. Takes about 10 seconds.
+
+    Returns the image and the full-resolution pixel of each marker in it. The camera returns to
+    within about 10 pixels, not exactly, so use only pixel positions found after the move.
+    """
+    return _view(lambda: _current().look_at(view))
+
+
+@mcp.tool(structured_output=False)
+def nudge_camera(direction: str, seconds: float = 0.3) -> list:
+    """Turn the camera a little, to set up a new view. Returns the new image.
+
+    direction is left, right, up or down, as seen in the image. seconds is from 0.1 to 1; half a
+    second sideways moves the image by roughly 330 of its 2688 pixels.
+    """
+    return _view(lambda: _current().nudge_camera(direction, seconds))
+
+
+@_tool(destructive=True)
+def save_view(name: str, overwrite: bool = False) -> dict:
+    """Store where the camera points now as a named view, in the camera itself (8 at most).
+
+    Use overwrite only after the user has agreed to replace that view.
+    """
+    return _current().save_view(name, overwrite)
 
 
 @mcp.tool(structured_output=False)

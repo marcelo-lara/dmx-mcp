@@ -36,13 +36,16 @@ Each rig is a folder in `rigs/`. The first one is `rigs/darkblue-office/`.
 | `markers.json` | ArUco markers: table size and marker centres |
 | `assets/` | Floor plan, gobo images and printable markers |
 
-The Art-Net node is set in `.env`, which is not committed:
+The Art-Net node and the camera login are set in `.env`, which is not committed:
 
 | Variable | Meaning |
 |---|---|
 | `ARTNET_HOST` | Node IP address (required) |
 | `ARTNET_PORT` | UDP port, 6454 by default |
 | `ARTNET_UNIVERSE` | Universe, 0 by default |
+
+| `ONVIF_HOST` | Camera IP address, to turn the camera (optional) |
+| `ONVIF_USER`, `ONVIF_PASSWORD` | Camera login |
 
 Real environment variables take priority over `.env`.
 
@@ -96,12 +99,13 @@ Python, managed with `uv`, using the official MCP Python SDK over stdio.
 
 | Module | Job |
 |---|---|
-| `config.py` | Read the Art-Net settings from `.env` |
+| `config.py` | Read the Art-Net and camera settings from `.env` |
 | `rig.py` | Load and validate rig files; write positions atomically |
 | `artnet.py` | Hold the 512-channel buffer and send it continuously over UDP from a background task |
 | `geometry.py` | Convert degrees to 16-bit values; estimate pan/tilt from room coordinates |
 | `vision.py` | Find ArUco markers; convert image pixels to tabletop centimetres |
 | `camera.py` | Grab a frame with ffmpeg |
+| `ptz.py` | Turn the camera over ONVIF; keep it in day mode |
 | `table.py` | Learn a head's aim on the tabletop from measured spots |
 | `session.py` | Track the lit head and positions; apply the safety rules |
 | `server.py` | Define the MCP tools, resources and prompts |
@@ -135,13 +139,16 @@ Safety rules:
 | `calibrate_table` | `head`, `dim_percent?` | Measure about 8 spots on the table, learn to aim anywhere on it, and measure the beam size (about 1 minute); saves nothing |
 | `aim_at_table` | `head`, `x_cm`, `y_cm` | Move to a point on the table; needs `calibrate_table` first |
 | `save_table_targets` | `head`, `points?` | Create or update table targets in `pois.json`; defaults to the four corner markers |
+| `look_at` | `view` | Turn the camera to a saved view; return the image and the markers in it (about 10 s) |
+| `nudge_camera` | `direction`, `seconds?` | Turn the camera a little (`left`, `right`, `up`, `down` as seen in the image) |
+| `save_view` | `name`, `overwrite?` | Store the current view as a preset in the camera |
 | `save_position` | `head`, `target_id` | Save the current pan/tilt; return the old and new values |
 
 Every move waits for the head to arrive, based on `travel_time_ms` in `fixtures.json`, then returns the new position. Positions are the values sent: DMX gives no feedback.
 
 `aim_at` gives only a starting point. Against the saved positions, the estimate is typically off by 7–11° in pan and 4–5° in tilt, and by much more for ceiling targets.
 
-Only `save_position` and `save_table_targets` write files, and your MCP client's permission prompt is the confirmation step. **Do not auto-allow them.** Commit `rigs/` before calibrating, so that you can get the old positions back.
+`save_view` changes the camera's presets. Only `save_position` and `save_table_targets` write files, and your MCP client's permission prompt is the confirmation step. **Do not auto-allow them.** Commit `rigs/` before calibrating, so that you can get the old positions back.
 
 ### Resources
 
@@ -169,6 +176,19 @@ capture a frame by
 The stream is 2688×1664 HEVC at 20 fps. `capture_frame` runs ffmpeg itself and shrinks the image, unless `crop` asks for one region at full detail.
 
 After any change to the light, the capture tools wait `delay_s` (2 s) before taking a frame, so they never show the previous beam position. The camera's own clock is a few seconds slow, so don't use its timestamp to judge the delay.
+
+### Turning the camera
+
+A view is a preset stored in the camera, which holds up to 8. `table` is the home view: if a session turned the camera, stopping it brings the camera back there. To add a view, turn the camera with `nudge_camera`, then call `save_view`. Turn off auto-tracking and any automation that moves the camera first.
+
+What we measured on the office camera (`IPC-K2E-5H2W`):
+
+- **Positions don't work:** it refuses exact positions and always reports 0.8 / 0.8, so the server uses only timed moves and presets.
+- **Presets are not exact:** the picture comes back 3–9 px off, about 0.5–1.5 cm on the table. Always find the markers again after a move.
+- **Day mode is reversed:** `IrCutFilter` `OFF` gives a color picture and `ON` gives night mode. Sessions lock it to `OFF`, so a dark room can't switch the picture, and restore the old setting at the end. After a crash, set it back to automatic in the camera's app.
+- **No exposure control or optical zoom** was found over ONVIF.
+
+The lights work without camera control. `get_state` shows whether it is ready.
 
 ### ArUco markers
 

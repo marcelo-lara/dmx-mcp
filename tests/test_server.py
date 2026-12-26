@@ -23,7 +23,8 @@ def rx():
 
 def params(rx):
     env = os.environ | {"ARTNET_HOST": "127.0.0.1", "ARTNET_PORT": str(rx.getsockname()[1]),
-                        "ARTNET_UNIVERSE": "0"}
+                        "ARTNET_UNIVERSE": "0",
+                        "ONVIF_HOST": ""}  # never touch the real camera
     return StdioServerParameters(command=sys.executable, args=["-m", "dmx_mcp.server"], env=env)
 
 
@@ -45,7 +46,8 @@ def test_over_stdio(rx):
             assert names == {"start_session", "stop_session", "get_state", "set_beam",
                              "move_to_target", "aim_at", "set_position", "nudge",
                              "capture_frame", "measure_beam", "save_position",
-                             "calibrate_table", "aim_at_table", "save_table_targets"}
+                             "calibrate_table", "aim_at_table", "save_table_targets",
+                             "look_at", "nudge_camera", "save_view"}
             assert len((await c.list_prompts()).prompts) == 2
             text = (await c.read_resource("rig://darkblue-office/targets")).contents[0].text
             assert any(t["id"] == "mic" for t in json.loads(text))
