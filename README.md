@@ -61,7 +61,7 @@ The 8 corners also appear in `pois.json` under other ids (`ref_0_0_0` is `floor_
 
 ### Coordinates
 
-Target locations are normalized from 0 to 1. Multiply by the room size (4.3 × 5 × 3 m) to get metres.
+Target locations are normalized from 0 to 1. Multiply by the room size (4.03 × 3.95 × 3.4 m) to get metres.
 
 - `x`: left to right, seen from the audience
 - `y`: back wall (stage) to front
@@ -240,6 +240,7 @@ With the four table markers visible, a beam spot's pixel position converts to ce
 - Table targets: `table_left` and `table_right` are 1.35 m apart in `pois.json`, but the table is 0.95 m long. Their `location` values need correcting.
 - DMX addresses: `head_prism_l` is confirmed at 14, as in `dmx_patch.json`; the floor plan image (42) is outdated. The other two heads also respond at their patch addresses.
 - Table position: the room location of the table targets assumes `table_center` in `pois.json` is right. It does not affect pan/tilt.
-- Room size: the width is 4.3 m (3.4 m of visible floor plus 0.9 m of desks, from the operator, 2026-12-27). Depth and height in `room.json` are not measured: camera images suggest about 3.95 m and 3.5 m. Measure them: this probably causes much of the `aim_at` error. The two prism heads should be 3.7 m apart, but table calibration puts them about 2.8 m apart, which is not explained yet.
+- Room size: 4.03 × 3.95 × 3.4 m, measured on 2026-12-27 from a tape on the floor, the sofa size and the camera (about 5 cm error in width, 10 cm in depth and height). `y` = 0 is the upper back wall, where the heads were taped from: the foot of that wall is about 21 cm further back, so subtract 0.21 m from distances taped on the floor. The two prism heads come out 2.86 m apart, close to the 2.8 m from table calibration.
+- Target locations: apart from `piano_*`, `sofa_u1` and `sofa_u2`, the normalized locations in `pois.json` were set for a 5 × 5 × 3 m room and are only rough. This affects `aim_at`, not the saved pan/tilt.
 - Speed channel: is 0 the fastest movement on both head models?
 - Tilt limit: 10 saved positions have tilt exactly 0, so those targets may be out of the head's reach.

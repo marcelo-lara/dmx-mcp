@@ -10,11 +10,11 @@
       "z": 0.8
     },
     "mount": {
-      "position_m": {"x": 0.3, "y": 1.0, "z": 2.65},
+      "position_m": {"x": 0.875, "y": 1.0, "z": 2.65},
       "pan_axis": "+x",
       "pan_sign": -1,
       "tilt_zero_deg": -5,
-      "source": "operator 2026-11-25 (x 0.3 m off the wall and y 1.0 m tape-measured, pivot of base plus yoke; z about, not surveyed, z 2.6-2.7 m); pan_sign from pois.json; tilt_zero_deg operator 2026-12-12 (about -5° from straight down)"
+      "source": "x corrected 2026-12-27: the beam at pan 0 / tilt 0 lands 0.705 m from the left wall (operator tape), plus 0.17 m for the 5 deg lean towards the wall, about 5 cm error; it was 0.3 before. Older notes: operator 2026-11-25 (x 0.3 m off the wall and y 1.0 m tape-measured, pivot of base plus yoke; z about, not surveyed, z 2.6-2.7 m); pan_sign from pois.json; tilt_zero_deg operator 2026-12-12 (about -5° from straight down)"
     }
   },
   {
@@ -28,7 +28,7 @@
       "z": 0.8
     },
     "mount": {
-      "position_m": {"x": 4.0, "y": 1.0, "z": 2.65},
+      "position_m": {"x": 3.73, "y": 1.0, "z": 2.65},
       "pan_axis": "-x",
       "pan_sign": -1,
       "tilt_zero_deg": -5,

@@ -44,7 +44,7 @@ def world(s, monkeypatch):  # noqa: F811
             rays = np.dstack([gx / k - m, gy / k - m, 0 * gx]) - pos
             axis = np.array([*center, 0]) - pos
             cos = rays @ axis / np.linalg.norm(rays, axis=-1) / np.linalg.norm(axis)
-            spot[cos > math.cos(math.radians((10 if wide else 1.8) / 2))] = 40 if wide else 90
+            spot[cos > math.cos(math.radians((10 if wide else 2.4) / 2))] = 40 if wide else 90
             img = cv2.add(img, cv2.merge([spot] * 3))
         return cv2.warpPerspective(img, warp, (2688, 1664), flags=cv2.INTER_AREA, borderValue=(60,) * 3)
     monkeypatch.setattr(camera, "capture", fake_capture)

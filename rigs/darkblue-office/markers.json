@@ -27,8 +27,9 @@
     "body_height_cm": 13.4,
     "keys": 76,
     "white_keys": 45,
-    "keybed_width_cm": 105.8,
-    "source": "model from 76 keys (E to G) counted in the camera image 2026-12-27; body size from the Yamaha specs, checked against the key spacing (23.5 mm per white key); width runs left to right in the room, body_height_cm is the instrument alone, its height above the floor is not measured"
+    "keybed_width_cm": 103.5,
+    "keys_height_cm": 69,
+    "source": "model from 76 keys (E to G) counted in the camera image 2026-12-27; body size from the Yamaha specs; keybed_width_cm is the 45 white keys, taped by the operator 2026-12-27 (23 mm per key); width runs left to right in the room, body_height_cm is the instrument alone; keys_height_cm is floor to the top of the white keys, from operator 2026-12-27"
   },
   "table": {
     "length_cm": 95,
@@ -55,7 +56,7 @@
       "table_front_right": "3",
       "table_front_left": "2"
     },
-    "center_m": [2.107, 2.6, 0.45],
+    "center_m": [1.975, 2.054, 0.51],
     "center_source": "taken from the location of table_center in pois.json, not measured"
   }
 }

@@ -10,7 +10,7 @@ import pytest
 
 from dmx_mcp import camera, vision
 from dmx_mcp.geometry import AimModel
-from dmx_mcp.table import TableAim, clear_spot, edge_distance, head_position
+from dmx_mcp.table import TableAim, center as table_center, clear_spot, edge_distance, head_position
 from test_session import lit, s  # noqa: F401
 
 PIXELS = np.float32([[453, 1319], [625, 1492], [905, 919], [1092, 1032]])
@@ -78,7 +78,11 @@ def test_calibrate_and_save_corners(world, head):
     s.rig.targets["table_center"]["fixtures"][head] = {"pan": pose[0], "tilt": pose[1]}
     r = s.calibrate_table(head)
     assert r["spots_measured"] >= 5 and all(c["error_cm"] < 1 for c in r["checks"])
-    assert lit(s) == [] and r["beam"]["width_cm"] == pytest.approx(8, abs=0.5)  # 10 cm on the table, seen at an angle
+    # The spot is 10 cm on the table. Seen at an angle, it is shortened in one direction.
+    table = s.rig.markers["table"]
+    pos = head_position(s.rig, s.rig.heads[head], table)
+    short = pos[2] / math.dist(pos, (*table_center(table), 0))
+    assert lit(s) == [] and 10 * short - 0.3 < r["beam"]["width_cm"] < 10 * math.sqrt(short) + 0.3
     before = json.loads((s.rig.path / "pois.json").read_text())
     s.save_table_targets(head)
     after = json.loads((s.rig.path / "pois.json").read_text())
@@ -90,7 +94,7 @@ def test_calibrate_and_save_corners(world, head):
     back_right = next(t for t in after if t["id"] == "table_back_right")
     assert back_right["name"] == "Table Back Right"
     assert back_right["location"] == pytest.approx(
-        {"x": 0.5348, "y": 0.4315, "z": 0.15}, abs=0.001)
+        {"x": 0.5378, "y": 0.408, "z": 0.15}, abs=0.001)
 
 
 def test_wide_beam_is_measured_by_its_edge(world):
