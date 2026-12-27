@@ -10,7 +10,12 @@
       "table_front_right",
       "table_front_left",
       "table_front",
-      "table_back"
+      "table_back",
+      "table_back_center",
+      "table_mid_left",
+      "table_mid_center",
+      "table_mid_right",
+      "table_front_center"
     ],
     "board": [
       "board_right",
@@ -31,17 +36,44 @@
       "sofa_center",
       "sofa_right",
       "sofa_u1",
-      "sofa_u2"
+      "sofa_u2",
+      "sofa_back_left",
+      "sofa_back_center",
+      "sofa_back_right",
+      "sofa_mid_left",
+      "sofa_mid_center",
+      "sofa_mid_right",
+      "sofa_front_left",
+      "sofa_front_center",
+      "sofa_front_right"
     ],
     "wall_art": [
       "wall_art_left",
       "wall_art_center",
-      "wall_art_right"
+      "wall_art_right",
+      "wall_art_top_left",
+      "wall_art_mid_left",
+      "wall_art_bottom_left",
+      "wall_art_top_center",
+      "wall_art_mid_center",
+      "wall_art_bottom_center",
+      "wall_art_top_right",
+      "wall_art_mid_right",
+      "wall_art_bottom_right"
     ],
     "piano": [
       "piano_left",
       "piano_center",
-      "piano_right"
+      "piano_right",
+      "piano_back_left",
+      "piano_back_center",
+      "piano_back_right",
+      "piano_mid_left",
+      "piano_mid_center",
+      "piano_mid_right",
+      "piano_front_left",
+      "piano_front_center",
+      "piano_front_right"
     ]
   }
 }

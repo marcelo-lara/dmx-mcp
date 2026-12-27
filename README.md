@@ -80,6 +80,13 @@ Directions in target names and descriptions always follow the room, never the vi
 
 Name new targets `<object>_{back,front}_{left,right}`, for example `table_front_left`. Back or front comes first, then left or right. Some older targets don't follow this rule: `table_*`, `sofa_*` and `wall_art_*` with a single `left` or `right` run from back to front.
 
+`piano`, `table`, `sofa` and `wall_art` each have nine boundary targets, 3 to 5 cm inside the edge so that a beam there is visible:
+
+- `piano_*`, `table_*`, `sofa_*`: `{back,mid,front}_{left,center,right}`. On the sofa, `right` is the top of the backrest, `left` the room side, `back` and `front` the armrests; `sofa_mid_left` and `sofa_mid_center` are on the seat.
+- `wall_art_*`: `{top,mid,bottom}_{left,center,right}`, where `left` is the back end and `right` the front end. The points are on the first, third and fifth panel, because the panels are staggered.
+
+Their locations were measured with the camera on 2026-12-27 (about 10 cm error). Apart from the four table corners, they have no saved pan/tilt until a head is calibrated on them.
+
 `sofa_u1` (back seat) and `sofa_u2` (front seat) are people, not furniture: each is the chest of an average adult sitting there, about 81 cm above the floor. Aim at the chest, never the eyes. Their `location` is an estimate, and they have no saved pan/tilt until a head is calibrated on them.
 
 ### Head positions
@@ -239,8 +246,8 @@ With the four table markers visible, a beam spot's pixel position converts to ce
 
 - Table targets: `table_left` and `table_right` are 1.35 m apart in `pois.json`, but the table is 0.95 m long. Their `location` values need correcting.
 - DMX addresses: `head_prism_l` is confirmed at 14, as in `dmx_patch.json`; the floor plan image (42) is outdated. The other two heads also respond at their patch addresses.
-- Table position: the room location of the table targets assumes `table_center` in `pois.json` is right. It does not affect pan/tilt.
+- Table height: 0.51 m is not confirmed. In the camera, the marker spacing suggests 0.40–0.43 m and the table legs about 0.6 m. Measure it with a tape. It does not affect the saved pan/tilt.
 - Room size: 4.03 × 3.95 × 3.4 m, measured on 2026-12-27 from a tape on the floor, the sofa size and the camera (about 5 cm error in width, 10 cm in depth and height). `y` = 0 is the upper back wall, where the heads were taped from: the foot of that wall is about 21 cm further back, so subtract 0.21 m from distances taped on the floor. The two prism heads come out 2.86 m apart, close to the 2.8 m from table calibration.
-- Target locations: apart from `piano_*`, `sofa_u1` and `sofa_u2`, the normalized locations in `pois.json` were set for a 5 × 5 × 3 m room and are only rough. This affects `aim_at`, not the saved pan/tilt.
+- Target locations: apart from `piano_*`, `sofa_u1`, `sofa_u2`, the boundary targets and the table marks, the normalized locations in `pois.json` were set for a 5 × 5 × 3 m room and are only rough. This affects `aim_at`, not the saved pan/tilt.
 - Speed channel: is 0 the fastest movement on both head models?
 - Tilt limit: 10 saved positions have tilt exactly 0, so those targets may be out of the head's reach.

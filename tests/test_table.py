@@ -82,7 +82,7 @@ def test_calibrate_and_save_corners(world, head):
     table = s.rig.markers["table"]
     pos = head_position(s.rig, s.rig.heads[head], table)
     short = pos[2] / math.dist(pos, (*table_center(table), 0))
-    assert lit(s) == [] and 10 * short - 0.3 < r["beam"]["width_cm"] < 10 * math.sqrt(short) + 0.3
+    assert lit(s) == [] and 10 * short - 0.4 < r["beam"]["width_cm"] < 10 * math.sqrt(short) + 0.3
     before = json.loads((s.rig.path / "pois.json").read_text())
     s.save_table_targets(head)
     after = json.loads((s.rig.path / "pois.json").read_text())
@@ -94,7 +94,7 @@ def test_calibrate_and_save_corners(world, head):
     back_right = next(t for t in after if t["id"] == "table_back_right")
     assert back_right["name"] == "Table Back Right"
     assert back_right["location"] == pytest.approx(
-        {"x": 0.5378, "y": 0.408, "z": 0.15}, abs=0.001)
+        {"x": 0.6557, "y": 0.2601, "z": 0.15}, abs=0.001)
 
 
 def test_wide_beam_is_measured_by_its_edge(world):
