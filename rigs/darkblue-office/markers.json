@@ -20,6 +20,16 @@
     "seated_chest_height_cm": 81,
     "source": "sofa size from operator 2026-12-27; width runs along the wall (back to front of the room) and includes the arms, depth runs from the wall into the room, heights are from the floor; seated_chest_height_cm is an estimate for an average adult, not measured"
   },
+  "piano": {
+    "model": "Yamaha MODX7",
+    "width_cm": 114.4,
+    "depth_cm": 33.1,
+    "body_height_cm": 13.4,
+    "keys": 76,
+    "white_keys": 45,
+    "keybed_width_cm": 105.8,
+    "source": "model from 76 keys (E to G) counted in the camera image 2026-12-27; body size from the Yamaha specs, checked against the key spacing (23.5 mm per white key); width runs left to right in the room, body_height_cm is the instrument alone, its height above the floor is not measured"
+  },
   "table": {
     "length_cm": 95,
     "width_cm": 45,
@@ -45,7 +55,7 @@
       "table_front_right": "3",
       "table_front_left": "2"
     },
-    "center_m": [2.45, 2.6, 0.45],
+    "center_m": [2.107, 2.6, 0.45],
     "center_source": "taken from the location of table_center in pois.json, not measured"
   }
 }

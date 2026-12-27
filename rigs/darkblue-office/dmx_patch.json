@@ -28,7 +28,7 @@
       "z": 0.8
     },
     "mount": {
-      "position_m": {"x": 4.7, "y": 1.0, "z": 2.65},
+      "position_m": {"x": 4.0, "y": 1.0, "z": 2.65},
       "pan_axis": "-x",
       "pan_sign": -1,
       "tilt_zero_deg": -5,

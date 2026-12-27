@@ -37,6 +37,11 @@
       "wall_art_left",
       "wall_art_center",
       "wall_art_right"
+    ],
+    "piano": [
+      "piano_left",
+      "piano_center",
+      "piano_right"
     ]
   }
 }

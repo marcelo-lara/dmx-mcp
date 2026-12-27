@@ -33,7 +33,7 @@ Each rig is a folder in `rigs/`. The first one is `rigs/darkblue-office/`.
 | `pois.json` | Targets (points of interest), with saved pan/tilt per head |
 | `ref_coordinates.json` | The 8 room corners, with saved pan/tilt per head |
 | `camera.json` | `delay_s`, how far the image may lag, and `views`: each camera view with the targets it shows |
-| `markers.json` | ArUco markers: table size and marker centres; whiteboard and sofa size |
+| `markers.json` | ArUco markers: table size and marker centres; whiteboard, sofa and piano size |
 | `assets/` | Floor plan, gobo images and printable markers |
 
 The Art-Net node, the camera stream and the camera login are set in `.env`, which is not committed:
@@ -61,7 +61,7 @@ The 8 corners also appear in `pois.json` under other ids (`ref_0_0_0` is `floor_
 
 ### Coordinates
 
-Target locations are normalized from 0 to 1. Multiply by the room size (5 × 5 × 3 m) to get metres.
+Target locations are normalized from 0 to 1. Multiply by the room size (4.3 × 5 × 3 m) to get metres.
 
 - `x`: left to right, seen from the audience
 - `y`: back wall (stage) to front
@@ -240,6 +240,6 @@ With the four table markers visible, a beam spot's pixel position converts to ce
 - Table targets: `table_left` and `table_right` are 1.35 m apart in `pois.json`, but the table is 0.95 m long. Their `location` values need correcting.
 - DMX addresses: `head_prism_l` is confirmed at 14, as in `dmx_patch.json`; the floor plan image (42) is outdated. The other two heads also respond at their patch addresses.
 - Table position: the room location of the table targets assumes `table_center` in `pois.json` is right. It does not affect pan/tilt.
-- Room size: the calibrated heads are much closer to the table than `mount.position_m` and the 5 × 5 m in `room.json` say. The two prism heads come out about 2.8 m apart, not 4.4 m, so the room may be nearer 3.4 m wide. Measure it: this probably causes much of the `aim_at` error.
+- Room size: the width is 4.3 m (3.4 m of visible floor plus 0.9 m of desks, from the operator, 2026-12-27). Depth and height in `room.json` are not measured: camera images suggest about 3.95 m and 3.5 m. Measure them: this probably causes much of the `aim_at` error. The two prism heads should be 3.7 m apart, but table calibration puts them about 2.8 m apart, which is not explained yet.
 - Speed channel: is 0 the fastest movement on both head models?
 - Tilt limit: 10 saved positions have tilt exactly 0, so those targets may be out of the head's reach.

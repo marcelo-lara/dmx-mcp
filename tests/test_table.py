@@ -90,7 +90,7 @@ def test_calibrate_and_save_corners(world, head):
     back_right = next(t for t in after if t["id"] == "table_back_right")
     assert back_right["name"] == "Table Back Right"
     assert back_right["location"] == pytest.approx(
-        {"x": 0.5285, "y": 0.4315, "z": 0.15}, abs=0.001)
+        {"x": 0.5348, "y": 0.4315, "z": 0.15}, abs=0.001)
 
 
 def test_wide_beam_is_measured_by_its_edge(world):
