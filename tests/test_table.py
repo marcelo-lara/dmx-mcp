@@ -8,9 +8,9 @@ import cv2
 import numpy as np
 import pytest
 
-from dmx_mcp import camera
+from dmx_mcp import camera, vision
 from dmx_mcp.geometry import AimModel
-from dmx_mcp.table import TableAim, edge_distance, head_position
+from dmx_mcp.table import TableAim, clear_spot, edge_distance, head_position
 from test_session import lit, s  # noqa: F401
 
 PIXELS = np.float32([[453, 1319], [625, 1492], [905, 919], [1092, 1032]])
@@ -78,7 +78,7 @@ def test_calibrate_and_save_corners(world, head):
     s.rig.targets["table_center"]["fixtures"][head] = {"pan": pose[0], "tilt": pose[1]}
     r = s.calibrate_table(head)
     assert r["spots_measured"] >= 5 and all(c["error_cm"] < 1 for c in r["checks"])
-    assert lit(s) == [] and r["beam"]["width_cm"] == pytest.approx(9.5, abs=1.5)
+    assert lit(s) == [] and r["beam"]["width_cm"] == pytest.approx(8, abs=0.5)  # 10 cm on the table, seen at an angle
     before = json.loads((s.rig.path / "pois.json").read_text())
     s.save_table_targets(head)
     after = json.loads((s.rig.path / "pois.json").read_text())
@@ -145,3 +145,33 @@ def test_edge_distance(s):  # noqa: F811
     table = s.rig.markers["table"]
     assert edge_distance(table, 44.25, 19.25) == 22.5
     assert edge_distance(table, 0, 0) == 3.25 and edge_distance(table, -4, 0) < 0
+
+
+def test_markers_without_a_white_border(s):  # noqa: F811
+    """Cut to the black square, they have no outline on a black table."""
+    table, k, m = s.rig.markers["table"], 20, 10
+    ids = [*table["centers_cm"], "4", "5"]
+    centers = table["centers_cm"] | {"4": [72, 18.5], "5": [42.4, 19.4]}
+    d = cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_4X4_50)
+    flat = np.full((60 * k, 110 * k), 45, np.uint8)
+    for i in ids:
+        cx, cy = (int((c + m) * k) for c in centers[i])
+        flat[cy - 60:cy + 60, cx - 60:cx + 60] = np.maximum(
+            45, cv2.aruco.generateImageMarker(d, int(i), 120))
+        flat[cy + 65:cy + 105, cx - 60:cx + 60] = 230  # the printed label
+    src = np.float32([[(x + m) * k, (y + m) * k] for x, y in table["centers_cm"].values()])
+    h = cv2.getPerspectiveTransform(src, np.float32([[967, 1078], [1071, 1294], [1501, 860], [1645, 1028]]))
+    image = cv2.GaussianBlur(cv2.warpPerspective(flat, h, (2688, 1664), flags=cv2.INTER_AREA,
+                                                 borderValue=45), (0, 0), 0.8)
+    assert not set(map(int, ids)) <= set(vision.detect_markers(image))
+    markers = vision.detect_markers(image, expected=ids, region=table["search_px"])
+    assert set(markers) == {0, 1, 2, 3, 4, 5}
+    plane = vision.TablePlane(markers, table["centers_cm"])
+    for i in ("4", "5"):
+        assert math.dist(plane.to_cm(*markers[int(i)].mean(0)), centers[i]) < 0.5
+
+
+def test_clear_spot_avoids_marks(s):  # noqa: F811
+    table = s.rig.markers["table"]
+    assert min(math.dist(clear_spot(table), m) for m in table["marks_cm"].values()) > 12
+    assert clear_spot({k: v for k, v in table.items() if k != "marks_cm"}) == (44.25, 19.25)

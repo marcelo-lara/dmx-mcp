@@ -271,6 +271,11 @@ class Session:
             ptz.save_view(name, overwrite)
             return {"saved": name, "views": ptz.views()}
 
+    def _markers(self, image) -> dict:
+        return vision.detect_markers(image, self.rig.markers["dictionary"],
+                                     [*self.rig.markers["table"]["centers_cm"], *self.rig.markers["table"].get("other_ids", [])],
+                                     self.rig.markers["table"].get("search_px"))
+
     def _settled(self, result: dict):
         """Wait until two frames in a row match: the camera does not say when it has arrived."""
         self._changed_at = time.monotonic()
@@ -280,7 +285,7 @@ class Session:
             if _shift(before, image) < STILL_PX:
                 markers = {}  # noise can hide a marker in one of the frames
                 for frame in (before, image):
-                    markers |= vision.detect_markers(frame, self.rig.markers["dictionary"])
+                    markers |= self._markers(frame)
                 return result | {"markers": {i: [round(float(v)) for v in c.mean(0)]
                                              for i, c in sorted(markers.items())}}, image
             before = image
@@ -302,7 +307,7 @@ class Session:
         table, plane, note = self.rig.markers["table"], None, None
         try:
             plane = vision.TablePlane(
-                vision.detect_markers(dark, self.rig.markers["dictionary"]), table["centers_cm"])
+                self._markers(dark), table["centers_cm"])
         except ValueError as e:
             note = str(e)
         # Look on the table first: elsewhere, a larger area may have become brighter.
@@ -338,14 +343,14 @@ class Session:
             self._output()
             for left in (2, 1, 0):  # a bad frame or a passer-by can hide the markers
                 dark = self.capture()
-                markers = vision.detect_markers(dark, self.rig.markers["dictionary"])
+                markers = self._markers(dark)
                 try:
                     plane = vision.TablePlane(markers, table["centers_cm"])
                     break
                 except ValueError:
                     if not left:
                         raise
-            self.set_beam(head_id, True, dim_percent or (100 if wide else 5))
+            self.set_beam(head_id, True, dim_percent or (100 if wide else 2))  # less glare on a shiny table
             try:
                 fit, checks = table_module.inner_points(table)
                 self._find_table(head_id, aim, dark, plane)
@@ -359,24 +364,23 @@ class Session:
                 if wide:
                     aim_result, size = self._solve_wide(head_id, table)
                 else:
-                    aim_result = aim
+                    aim_result, count = self._refine(head_id, aim, dark, plane)
                 errors = []
                 for p in checks:
                     spot = (self._check_wide(head_id, aim_result, size["beam_deg"], p, dark, plane)
-                            if wide else self._table_spot(head_id, aim.aim(*p), dark, plane))
+                            if wide else self._table_spot(head_id, aim_result.aim(*p), dark, plane))
                     if spot is None:
                         raise RuntimeError("the check spot was not found; calibration discarded")
                     errors.append({"aimed_cm": _round(p), "measured_cm": _round(spot),
                                    "error_cm": round(math.dist(p, spot), 1)})
                 if not wide:
-                    self.set_beam(head_id, True, 2)  # the less glare, the truer the size
-                    size = self._beam_size(head_id, aim, dark, plane)
+                    size = self._beam_size(head_id, aim_result, dark, plane)
             finally:
                 if not self._stopped.is_set():
                     self.beam = None
                     self._output()
             self._table[head_id] = aim_result
-            return {"head": head_id, "spots_measured": len(self._seen) if wide else len(aim.spots), "checks": errors,
+            return {"head": head_id, "spots_measured": len(self._seen) if wide else count, "checks": errors,
                     "beam": {k: round(v, 2) for k, v in size.items() if k != "center"},
                     "proposed_targets": self._table_targets(head_id, None)}
 
@@ -417,12 +421,24 @@ class Session:
         self._seen.append(seen | {"pose": self.positions[head_id]})
         return fit
 
-    def _beam_size(self, head_id: str, aim: TableAim, dark, plane) -> dict:
-        """Beam angle, and spot width across the beam, at the middle of the table."""
-        # The recorded mounting position can be off, which would distort the angle.
-        at = table_module.solve_position(aim.model, aim.table, [s[:2] for s in aim.spots], aim.poses)
-        self.move(head_id, *aim.aim(*table_module.center(aim.table)))
-        if (fit := self._fit_edge(head_id, dark, plane, None, at)) is None:
+    def _refine(self, head_id: str, aim: TableAim, dark, plane) -> tuple[table_module.HeadPose, int]:
+        """Measure well-placed spots and solve the head from them alone.
+
+        The first spots are aimed blindly, so some lie near the rim, where they are less exact.
+        """
+        head = table_module.solve_spots(aim.model, aim.table, [s[:2] for s in aim.spots], aim.poses)
+        poses = [head.aim(*p) for p in table_module.refine_points(aim.table)]
+        found = [(spot, pose) for pose in poses
+                 if (spot := self._table_spot(head_id, pose, dark, plane))]
+        if len(found) < 6:
+            raise RuntimeError(f"only {len(found)} of {len(poses)} spots were clean; "
+                               "the beam may be too wide or blocked")
+        return table_module.solve_spots(aim.model, aim.table, *zip(*found)), len(found)
+
+    def _beam_size(self, head_id: str, head: table_module.HeadPose, dark, plane) -> dict:
+        """Beam angle, and spot width across the beam, near the middle of the table."""
+        self.move(head_id, *head.aim(*table_module.clear_spot(self.rig.markers["table"])))
+        if (fit := self._fit_edge(head_id, dark, plane, None, head.position)) is None:
             raise RuntimeError("the edge of the beam is not clear enough to measure its size")
         return fit
 

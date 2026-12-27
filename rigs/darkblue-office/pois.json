@@ -234,21 +234,21 @@
     "name": "Table Center",
     "location": {
       "x": 0.49,
-      "y": 0.52,
+      "y": 0.516,
       "z": 0.15
     },
     "fixtures": {
       "head_prism_l": {
-        "pan": 41325,
-        "tilt": 13300
+        "pan": 42207,
+        "tilt": 13295
       },
       "head_el150": {
-        "pan": 40865,
-        "tilt": 13468
+        "pan": 40898,
+        "tilt": 12043
       },
       "head_prism_r": {
-        "pan": 45928,
-        "tilt": 14324
+        "pan": 45097,
+        "tilt": 14750
       }
     }
   },
@@ -883,16 +883,16 @@
     },
     "fixtures": {
       "head_prism_l": {
-        "pan": 43512,
-        "tilt": 14569
+        "pan": 43613,
+        "tilt": 14803
       },
       "head_prism_r": {
-        "pan": 43623,
-        "tilt": 14026
+        "pan": 43627,
+        "tilt": 13556
       },
       "head_el150": {
-        "pan": 40494,
-        "tilt": 9034
+        "pan": 40387,
+        "tilt": 8816
       }
     }
   },
@@ -906,16 +906,16 @@
     },
     "fixtures": {
       "head_prism_l": {
-        "pan": 43494,
-        "tilt": 11981
+        "pan": 43613,
+        "tilt": 12208
       },
       "head_prism_r": {
-        "pan": 43709,
-        "tilt": 16672
+        "pan": 43627,
+        "tilt": 16149
       },
       "head_el150": {
-        "pan": 41549,
-        "tilt": 9405
+        "pan": 41428,
+        "tilt": 9178
       }
     }
   },
@@ -929,16 +929,16 @@
     },
     "fixtures": {
       "head_prism_l": {
-        "pan": 40712,
-        "tilt": 13746
+        "pan": 40816,
+        "tilt": 13847
       },
       "head_prism_r": {
-        "pan": 46606,
-        "tilt": 13051
+        "pan": 46571,
+        "tilt": 12790
       },
       "head_el150": {
-        "pan": 40494,
-        "tilt": 14741
+        "pan": 40387,
+        "tilt": 14579
       }
     }
   },
@@ -952,16 +952,62 @@
     },
     "fixtures": {
       "head_prism_l": {
-        "pan": 40693,
-        "tilt": 11238
+        "pan": 40816,
+        "tilt": 11343
       },
       "head_prism_r": {
-        "pan": 46692,
-        "tilt": 15633
+        "pan": 46571,
+        "tilt": 15316
       },
       "head_el150": {
-        "pan": 41549,
-        "tilt": 15269
+        "pan": 41428,
+        "tilt": 15112
+      }
+    }
+  },
+  {
+    "id": "table_front",
+    "name": "Table Front",
+    "location": {
+      "x": 0.492,
+      "y": 0.576,
+      "z": 0.15
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 41292,
+        "tilt": 12966
+      },
+      "head_prism_r": {
+        "pan": 46066,
+        "tilt": 14327
+      },
+      "head_el150": {
+        "pan": 40873,
+        "tilt": 13902
+      }
+    }
+  },
+  {
+    "id": "table_back",
+    "name": "Table Back",
+    "location": {
+      "x": 0.489,
+      "y": 0.463,
+      "z": 0.15
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 43074,
+        "tilt": 13475
+      },
+      "head_prism_r": {
+        "pan": 44187,
+        "tilt": 14937
+      },
+      "head_el150": {
+        "pan": 40909,
+        "tilt": 10207
       }
     }
   }

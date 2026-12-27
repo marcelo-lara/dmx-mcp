@@ -6,7 +6,7 @@ An MCP server for calibrating the pan/tilt positions of moving heads in real tim
 
 It does not run shows: there are no cues, effects or playback.
 
-**Status:** working on the real rig. All three heads are calibrated on the table, with 0.4–1.8 cm error at the check points.
+**Status:** working on the real rig. All three heads are calibrated on the table, with 0–0.2 cm error at the check points for the prism heads and up to 2.1 cm for the wide `head_el150`.
 
 Setup (needs `uv` and `ffmpeg`):
 
@@ -136,7 +136,7 @@ Safety rules:
 | `nudge` | `head`, `pan_deg?`, `tilt_deg?` | Move relative to the current position, at most 10° per axis |
 | `capture_frame` | `crop?` | Return a camera image that shows the current light (a few seconds) |
 | `measure_beam` | `head` | Blink the beam to find its spot; return its pixel and, on the table, its position in cm (about 10 s) |
-| `calibrate_table` | `head`, `dim_percent?` | Measure about 8 spots on the table, learn to aim anywhere on it, and measure the beam size (about 1 minute); saves nothing |
+| `calibrate_table` | `head`, `dim_percent?` | Measure 8 to 16 spots on the table, learn to aim anywhere on it, and measure the beam size (about 2 minutes); saves nothing |
 | `aim_at_table` | `head`, `x_cm`, `y_cm` | Move to a point on the table; needs `calibrate_table` first |
 | `save_table_targets` | `head`, `points?` | Create or update table targets in `pois.json`; defaults to the four corner markers |
 | `look_at` | `view` | Turn the camera to a saved view; return the image and the markers in it (about 10 s) |
@@ -196,15 +196,22 @@ Print `rigs/darkblue-office/assets/aruco_markers.pdf` at 100% on matte paper and
 
 | ID | Size | Place | Target |
 |---|---|---|---|
-| 0 | 6 cm | Table, back right | `table_back_right` |
-| 1 | 6 cm | Table, back left | `table_back_left` |
-| 2 | 6 cm | Table, front right | `table_front_right` |
-| 3 | 6 cm | Table, front left | `table_front_left` |
+| 1 | 6 cm | Table, back right | `table_back_right` |
+| 0 | 6 cm | Table, back left | `table_back_left` |
+| 3 | 6 cm | Table, front right | `table_front_right` |
+| 2 | 6 cm | Table, front left | `table_front_left` |
+| 4 | 6 cm | Table, front, on the centre line | `table_front` |
+| 5 | 6 cm | Table, centre | `table_center` |
+| – | small white dot | Table, back, on the centre line | `table_back` |
 | 10, 11, 12 | 10 cm | Sofa left, centre, right (not placed yet) | – |
+
+Without its white border, a marker has no outline on the black table. The server then matches its white cells instead, inside `search_px` in `markers.json`, which only fits the `table` view. This can miss a marker in some frames, so printing with the border is better.
+
+`marks_cm` in `markers.json` holds the measured positions of the marks on the centre line. `calibrate_table` keeps its measuring spots away from them, but does not save them by default: pass them to `save_table_targets` as `points`.
 
 The printed labels use older wording: piano end is back, board end is front, desk side is left, sofa side is right.
 
-`calibrate_table` finds a narrow beam by its bright centre, at 5% brightness because the table is shiny. The `head_el150` spot is wider than the table, so it is found by fitting its visible edge instead, which also gives the head's real position and beam angle.
+`calibrate_table` finds a narrow beam by its bright centre, at 2% brightness because the table is shiny. It then solves where the head really is from those spots. The `head_el150` spot is wider than the table, so it is found by fitting its visible edge instead, which also gives the head's real position and beam angle.
 
 With the four table markers visible, a beam spot's pixel position converts to centimetres on the tabletop (95 × 45 cm). Marker centres are estimated from the table size, to about 1 cm. If the table or a marker moves, capture a new frame first.
 

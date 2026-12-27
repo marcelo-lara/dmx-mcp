@@ -4,8 +4,14 @@ import cv2
 import numpy as np
 
 
-def detect_markers(image: np.ndarray, dictionary: str = "DICT_4X4_50") -> dict[int, np.ndarray]:
-    """Return {id: 4x2 corner pixels}. Several passes help with small markers."""
+def detect_markers(image: np.ndarray, dictionary: str = "DICT_4X4_50",
+                   expected=(), region=None) -> dict[int, np.ndarray]:
+    """Return {id: 4x2 corner pixels}. Several passes help with small markers.
+
+    expected lists ids that should be there. If one is missing, they are searched again by their
+    white cells inside region ([x, y, width, height] in pixels), because a marker cut out without
+    its white border has no outline on a black table.
+    """
     aruco = cv2.aruco
     params = aruco.DetectorParameters()
     params.cornerRefinementMethod = aruco.CORNER_REFINE_SUBPIX
@@ -26,7 +32,134 @@ def detect_markers(image: np.ndarray, dictionary: str = "DICT_4X4_50") -> dict[i
             for i, c in zip([] if ids is None else ids.ravel(), corners):
                 # Map pixel centres back to the original image.
                 hits.setdefault(int(i), []).append((c[0] + 0.5) / scale - 0.5)
-    return {i: np.median(found, axis=0) for i, found in hits.items()}
+    markers = {i: np.median(found, axis=0) for i, found in hits.items()}
+    expected = [int(i) for i in expected]
+    if region and any(i not in markers for i in expected):
+        x, y, w, h = region
+        # The first search can mistake something else for a marker: trust only expected ids.
+        found: dict[int, tuple[float, np.ndarray]] = {}
+        part = gray[y:y + h, x:x + w]
+        for bright in (150, 165, 180, 195, 210) if part.size else ():  # cells run together at some of these levels
+            for i, hit in _borderless_markers(part, dictionary, expected,
+                                              bright).items():
+                found[i] = max(found.get(i, hit), hit, key=lambda s: s[0])
+        markers = {i: c + [x, y] for i, (_, c) in found.items()} | {i: c for i, c in markers.items() if i in expected}
+    return markers
+
+
+def _borderless_markers(gray: np.ndarray, dictionary: str, ids: list[int],
+                        bright: int, dark: int = 110) -> dict[int, tuple[float, np.ndarray]]:
+    """Match markers about 20 to 50 pixels wide by their white cells: {id: (score, corners)}."""
+    source = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, dictionary))
+    size = source.markerSize + 2
+    cells = {i: (cv2.aruco.generateImageMarker(source, i, size) > 0).astype(float) for i in ids}
+    count, labels, stats, centres = cv2.connectedComponentsWithStats(
+        (gray > bright).astype(np.uint8), connectivity=4)
+    parts = [j for j in range(1, count) if 6 < stats[j, 4] < 600 and stats[j, 2:4].max() < 40]
+    # The printed label next to a marker is one long solid bar.
+    solid = set()
+    for j in parts:
+        x, y, w, h = stats[j, :4]
+        ys, xs = np.nonzero(labels[y:y + h, x:x + w] == j)
+        a, b = sorted(np.array(cv2.minAreaRect(np.column_stack([xs, ys]).astype(np.float32))[1]) + 1)
+        if b > 18 and b > 2 * a:
+            solid.add(j)
+    best: dict[int, tuple[float, np.ndarray]] = {}
+    tried, r = set(), 30
+    for seed in parts:
+        near = [j for j in parts if j not in solid and np.hypot(*(centres[j] - centres[seed])) < 24]
+        for reach in (12, 16, 24):
+            middle = centres[near].mean(0) if near else centres[seed]
+            group = frozenset(j for j in near if np.hypot(*(centres[j] - middle)) < reach)
+            area = stats[list(group), 4].sum() if group else 0
+            if group in tried or not 60 < area < 1000:
+                continue
+            tried.add(group)
+            x0, y0 = (np.round(centres[list(group)].mean(0)).astype(int) - r)
+            if min(x0, y0) < 0 or x0 + 2 * r > gray.shape[1] or y0 + 2 * r > gray.shape[0]:
+                continue
+            patch = gray[y0:y0 + 2 * r, x0:x0 + 2 * r].astype(float)
+            # A marker without a border only blends in on a dark table, with little else around.
+            if np.mean(patch[12:-12, 12:-12] > dark) > 0.6:
+                continue
+            mask = np.isin(labels[y0:y0 + 2 * r, x0:x0 + 2 * r], list(group))
+            patch = np.clip(patch, 40, 220)
+            rough = sorted(((*_fit_cells(patch, mask, c), i) for i, c in cells.items()),
+                           key=lambda s: -s[0])
+            if rough[0][0] < 0.55:  # far off: not worth refining
+                continue
+            scores = sorted(((*_fit_cells(patch, mask, cells[s[3]], s[1:3]), s[3])
+                             for s in rough[:3]), key=lambda s: -s[0])
+            if scores[0][0] < 0.85 or (len(scores) > 1 and scores[0][0] - scores[1][0] < 0.08):
+                continue
+            score, a, o, i = scores[0]
+            if i not in best or score > best[i][0]:
+                corners = np.array([[0, 0], [size, 0], [size, size], [0, size]], float)
+                best[i] = score, corners @ a.T + o + [x0, y0]
+    return best
+
+
+def _fit_cells(patch: np.ndarray, mask: np.ndarray, cells: np.ndarray, start=None):
+    """Fit a marker's cells to a picture. Returns (correlation, matrix, offset): cells -> pixels.
+
+    Without start, this is a quick, rough search on every second pixel. With it, a fine one.
+    """
+    n, zoom = len(cells), 8
+    big = np.kron(cells, np.ones((zoom, zoom)))
+    soft = cv2.GaussianBlur(big, (0, 0), zoom / 5).astype(np.float32)
+    ys, xs = np.mgrid[:patch.shape[0], :patch.shape[1]].astype(np.float32)
+    if start is None:
+        patch, ys, xs = patch[::2, ::2], ys[::2, ::2], xs[::2, ::2]
+    middle = np.array([n / 2, n / 2])
+
+    def score(a, o):
+        if np.linalg.det(a) < 4:
+            return -1.0
+        m = np.linalg.inv(a)
+        u = m[0, 0] * (xs - o[0]) + m[0, 1] * (ys - o[1])
+        v = m[1, 0] * (xs - o[0]) + m[1, 1] * (ys - o[1])
+        inside = (u > 0) & (u < n) & (v > 0) & (v < n)
+        if inside.sum() < (25 if start is None else 100):
+            return -1.0
+        want = cv2.remap(soft, (u[inside] * zoom - 0.5).astype(np.float32),
+                         (v[inside] * zoom - 0.5).astype(np.float32), cv2.INTER_LINEAR).ravel()
+        got = patch[inside]
+        return float(np.corrcoef(got, want)[0, 1]) if got.std() and want.std() else -1.0
+
+    def root(c, power):
+        w, e = np.linalg.eigh(c)
+        return e @ np.diag(np.maximum(w, 0.05) ** power) @ e.T
+
+    if start is None:
+        # Position, size and slant follow from the spread of the white area; the turn is tried out.
+        py, px = np.nonzero(mask)
+        ty, tx = np.nonzero(big)
+        seen, true = np.column_stack([px, py]).astype(float), (np.column_stack([tx, ty]) + 0.5) / zoom
+        grow, shrink = root(np.cov(seen.T), 0.5), root(np.cov(true.T), -0.5)
+        best = (-1.0, np.eye(2), np.zeros(2))
+        for turn in np.radians(np.arange(0, 360, 15)):
+            c, s = np.cos(turn), np.sin(turn)
+            a = grow @ np.array([[c, -s], [s, c]]) @ shrink
+            o = seen.mean(0) - a @ true.mean(0)
+            best = max(best, (score(a, o), a, o), key=lambda b: b[0])
+        return best
+    best = (score(*start), *start)
+    step = 0.4
+    while step > 0.02:
+        better = False
+        for k in range(6):
+            for move in (step, -step):
+                a, o = best[1].copy(), best[2].copy()
+                if k < 4:  # change the shape around the middle
+                    a.flat[k] += move / n * 2
+                    o = o + (best[1] - a) @ middle
+                else:
+                    o[k - 4] += move
+                if (new := score(a, o)) > best[0] + 1e-6:
+                    best, better = (new, a, o), True
+        if not better:
+            step /= 2
+    return best
 
 
 def _project(h: np.ndarray, points) -> np.ndarray:
@@ -99,6 +232,8 @@ def beam_edge(dark: np.ndarray, lit: np.ndarray, plane: TablePlane, table: dict,
     ys, xs = np.mgrid[:size[1], :size[0]]
     cm = np.stack([xs, ys], -1) / k + low
     paper = np.min([np.linalg.norm(cm - c, axis=-1) for c in centers], axis=0) < card
+    for mark in table.get("marks_cm", {}).values():
+        paper |= np.linalg.norm(cm - np.array(mark), axis=-1) < 8
     level = float(np.percentile(diff[~paper], 99))
     if level < min_change:
         return None

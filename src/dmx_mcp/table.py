@@ -64,12 +64,33 @@ def edge_distance(table: dict, x: float, y: float) -> float:
     return min(table["length_cm"] / 2 - abs(x - cx), table["width_cm"] / 2 - abs(y - cy))
 
 
+def clear_spot(table: dict) -> tuple[float, float]:
+    """A point near the middle of the table, as far as possible from the marks on it."""
+    cx, cy = center(table)
+    marks = [np.array(m) for m in table.get("marks_cm", {}).values()]
+    if not marks:
+        return cx, cy
+    def room(dx):
+        return min(10 ** 3, *(np.linalg.norm(m - (cx + dx, cy)) for m in marks))
+    return cx + max(sorted(range(-20, 21), key=abs), key=room), cy
+
+
 def inner_points(table: dict, inset: float = 11) -> tuple[list, list]:
     """Spots to measure, and other spots to check the result with."""
     cx, cy = center(table)
     dx, dy = table["length_cm"] / 2 - inset, table["width_cm"] / 2 - inset
-    fit = [(cx - dx, cy - dy), (cx + dx, cy + dy), (cx + dx, cy - dy), (cx - dx, cy + dy), (cx, cy)]
+    fit = [(cx - dx, cy - dy), (cx + dx, cy + dy), (cx + dx, cy - dy), (cx - dx, cy + dy),
+           clear_spot(table)]
     return fit, [(cx - dx / 2, cy + dy / 2), (cx + dx / 2, cy - dy / 2)]
+
+
+def refine_points(table: dict) -> list:
+    """Spots that cover the table up to its long edges, for when the aim is roughly known."""
+    cx, cy = center(table)
+    dx, dy, high = table["length_cm"] / 2 - 11, table["width_cm"] / 2 - 11, table["width_cm"] / 2 - 7.75
+    middle, _ = clear_spot(table)
+    return [*((cx + a * dx, cy + b * dy) for a, b in ((-1, -1), (1, 1), (1, -1), (-1, 1))),
+            *((x, cy + b * high) for x in (cx - 15, middle) for b in (-1, 1)), (middle, cy)]
 
 
 def head_position(rig, head, table: dict) -> np.ndarray:
@@ -202,8 +223,8 @@ def solve_head(model: AimModel, table: dict, seen: list[dict]) -> tuple[HeadPose
     return HeadPose(model, p[:5], sign), float(p[5]), float(np.sqrt(np.mean(r ** 2)))
 
 
-def solve_position(model: AimModel, table: dict, spots: list, poses: list) -> np.ndarray:
-    """Solve a head's position from spot centres (cm) and the raw pan/tilts that made them."""
+def solve_spots(model: AimModel, table: dict, spots: list, poses: list) -> HeadPose:
+    """Solve a head from spot centres (cm) and the raw pan/tilts that made them."""
     degs = [(raw_to_deg(p, model.pan_range), raw_to_deg(t, model.tilt_range)) for p, t in poses]
     recorded, best = head_position(model.rig, model.head, table), None
 
@@ -222,10 +243,10 @@ def solve_position(model: AimModel, table: dict, spots: list, poses: list) -> np
             p, r = _least_squares(lambda q: residuals(q, sign), head.params,
                                   np.array([10, 10, 10, 1, 1.0]))
             if p[2] > 50 and (best is None or r @ r < best[1] @ best[1]):
-                best = p, r
+                best = p, r, sign
     if best is None:
         raise RuntimeError("could not work out where the head is from its spots")
-    return best[0][:3]
+    return HeadPose(model, best[0], best[2])
 
 
 def _least_squares(fn, p: np.ndarray, scale: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

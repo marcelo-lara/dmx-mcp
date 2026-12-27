@@ -249,7 +249,7 @@ def measure_beam(head: str) -> list:
     """Find the lit head's spot by blinking the beam. Takes about 10 seconds.
 
     Returns its full-resolution pixel and, on the table, its position in cm: x from
-    marker 0 (back right) to the front, y from it to the left. The image shows the spot found,
+    marker 1 (back right) to the front, y from it to the left. The image shows the spot found,
     circled: check it, because moving people or reflections can be mistaken for the beam.
     """
     try:
@@ -268,9 +268,9 @@ def measure_beam(head: str) -> list:
 
 @_tool()
 def calibrate_table(head: str, dim_percent: float | None = None) -> dict:
-    """Learn to aim a head anywhere on the tabletop. Takes about 1 minute; saves nothing.
+    """Learn to aim a head anywhere on the tabletop. Takes about 2 minutes; saves nothing.
 
-    Turns on the beam, moves it to about 8 places on the table, measures each with the camera and
+    Turns on the beam, moves it to 8 to 16 places on the table, measures each with the camera and
     turns it off. Returns the aiming error at two check points, the measured beam size, and proposed pan/tilt values for
     the table corners. All four table markers must be visible. Ask whether people are clear first.
     """
@@ -281,7 +281,7 @@ def calibrate_table(head: str, dim_percent: float | None = None) -> dict:
 def aim_at_table(head: str, x_cm: float, y_cm: float) -> dict:
     """Move a head to a point on the table. Needs calibrate_table first.
 
-    x_cm runs from marker 0 (back right) to the front, y_cm from it to the left.
+    x_cm runs from marker 1 (back right) to the front, y_cm from it to the left.
     """
     return _current().aim_at_table(head, x_cm, y_cm)
 
