@@ -16,7 +16,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import ToolAnnotations
 
 from .artnet import ArtNetSender
-from .config import ArtNetConfig, OnvifConfig
+from .config import ArtNetConfig, OnvifConfig, load_rtsp_url
 from .ptz import PtzCamera
 from .rig import Rig
 from .session import Session
@@ -33,7 +33,8 @@ Images take a few seconds: the tools wait until the camera shows the current lig
 The effect of a nudge on the image differs per head and target: make a small one and measure.
 Directions follow the room: back = stage/piano (y 0), front = whiteboard (y 1), left = desks (x 0),
 right = sofa/door (x 1). Name new targets like table_front_left.
-look_at turns the camera to a saved view. Pixel positions from before a camera move no longer apply.
+look_at turns the camera to a saved view: before measuring a target, look at the view that shows it.
+Pixel positions from before a camera move no longer apply.
 Call stop_session when done."""
 
 _session: Session | None = None
@@ -106,7 +107,8 @@ def _jpeg(image, width: int | None = None) -> Image:
 def start_session(rig: str) -> dict:
     """Start sending to the lights. All beams are off, but every head MOVES to mid-range.
 
-    Show software must be stopped first. Returns the heads and the available targets.
+    Show software must be stopped first. Returns the heads and the available targets,
+    and the camera views with the targets that each one shows.
     """
     global _session
     with _session_lock:
@@ -118,10 +120,10 @@ def start_session(rig: str) -> dict:
         onvif = OnvifConfig.load()
         _session = current = Session(
             loaded, ArtNetSender(config.host, config.port, config.universe),
-            ptz=PtzCamera(onvif) if onvif else None)
+            ptz=PtzCamera(onvif) if onvif else None, rtsp_url=load_rtsp_url())
     state = current.start()
     result = {"node": config.host, "node_answers_ping": reachable, **state,
-              "targets": list(loaded.targets)}
+              "targets": list(loaded.targets), "views": loaded.views}
     if not reachable:
         result["warning"] = ("The Art-Net node does not answer ping. DMX gives no feedback, so "
                              "check that the lights really respond.")
@@ -219,6 +221,8 @@ def _view(move) -> list:
 def look_at(view: str) -> list:
     """Turn the camera to a saved view, such as `table`. Takes about 10 seconds.
 
+    view can also be a target id, such as `table_center`: the camera turns to the view that shows it.
+
     Returns the image and the full-resolution pixel of each marker in it. The camera returns to
     within about 10 pixels, not exactly, so use only pixel positions found after the move.
     """
@@ -236,12 +240,14 @@ def nudge_camera(direction: str, seconds: float = 0.3) -> list:
 
 
 @_tool(destructive=True)
-def save_view(name: str, overwrite: bool = False) -> dict:
+def save_view(name: str, targets: list[str] | None = None, overwrite: bool = False) -> dict:
     """Store where the camera points now as a named view, in the camera itself (8 at most).
 
+    targets are the ids of the targets that this view shows, saved in camera.json. A target belongs
+    to one view, so it leaves any other. Without targets, an existing view keeps its list.
     Use overwrite only after the user has agreed to replace that view.
     """
-    return _current().save_view(name, overwrite)
+    return _current().save_view(name, overwrite, targets)
 
 
 @mcp.tool(structured_output=False)
@@ -294,6 +300,28 @@ def save_table_targets(head: str, points: dict[str, list[float]] | None = None) 
     after the user has seen the calibration error and agreed.
     """
     return _current().save_table_targets(head, points)
+
+
+@_tool()
+def calibrate_board(head: str, dim_percent: float | None = None) -> dict:
+    """Learn to aim a head at nine points of the whiteboard. Takes 1 to 3 minutes; saves nothing.
+
+    The targets board_{top,mid,bottom}_{left,center,right} are the corners, edge midpoints and
+    centre of the white surface. Turns the camera to the `board` view, lights the head, measures
+    and corrects its spot on each target (error_cm) and turns it off. Keep the default dim_percent:
+    a brighter narrow beam overexposes the board. Ask whether people are clear first.
+    """
+    return _current().calibrate_board(head, dim_percent)
+
+
+@_tool(destructive=True)
+def save_board_targets(head: str, targets: list[str] | None = None) -> dict:
+    """Create or overwrite board targets in pois.json for one head. Needs calibrate_board first.
+
+    The default is every target that was measured. Only call this after the user has seen the
+    errors and agreed.
+    """
+    return _current().save_board_targets(head, targets)
 
 
 @_tool(destructive=True)

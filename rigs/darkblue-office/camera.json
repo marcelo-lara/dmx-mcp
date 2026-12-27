@@ -1,4 +1,30 @@
 {
-  "rtsp_url": "rtsp://homeassistant.local:8554/camera.office_cam",
-  "delay_s": 2
+  "delay_s": 2,
+  "views": {
+    "table": [
+      "table_left",
+      "table_center",
+      "table_right",
+      "table_back_right",
+      "table_back_left",
+      "table_front_right",
+      "table_front_left",
+      "table_front",
+      "table_back"
+    ],
+    "board": [
+      "board_right",
+      "board_center",
+      "board_left",
+      "board_top_left",
+      "board_top_center",
+      "board_top_right",
+      "board_mid_left",
+      "board_mid_center",
+      "board_mid_right",
+      "board_bottom_left",
+      "board_bottom_center",
+      "board_bottom_right"
+    ]
+  }
 }

@@ -160,7 +160,7 @@ def test_markers_without_a_white_border(s):  # noqa: F811
             45, cv2.aruco.generateImageMarker(d, int(i), 120))
         flat[cy + 65:cy + 105, cx - 60:cx + 60] = 230  # the printed label
     src = np.float32([[(x + m) * k, (y + m) * k] for x, y in table["centers_cm"].values()])
-    h = cv2.getPerspectiveTransform(src, np.float32([[967, 1078], [1071, 1294], [1501, 860], [1645, 1028]]))
+    h = cv2.getPerspectiveTransform(src, np.float32([[1018, 863], [1117, 1078], [1554, 660], [1693, 833]]))
     image = cv2.GaussianBlur(cv2.warpPerspective(flat, h, (2688, 1664), flags=cv2.INTER_AREA,
                                                  borderValue=45), (0, 0), 0.8)
     assert not set(map(int, ids)) <= set(vision.detect_markers(image))

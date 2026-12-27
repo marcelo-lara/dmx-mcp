@@ -32,18 +32,18 @@ Each rig is a folder in `rigs/`. The first one is `rigs/darkblue-office/`.
 | `dmx_patch.json` | Installed fixtures: model, DMX start address, mounting position |
 | `pois.json` | Targets (points of interest), with saved pan/tilt per head |
 | `ref_coordinates.json` | The 8 room corners, with saved pan/tilt per head |
-| `camera.json` | Camera stream: `rtsp_url`, and `delay_s`, how far the image may lag |
-| `markers.json` | ArUco markers: table size and marker centres |
+| `camera.json` | `delay_s`, how far the image may lag, and `views`: each camera view with the targets it shows |
+| `markers.json` | ArUco markers: table size and marker centres; whiteboard size |
 | `assets/` | Floor plan, gobo images and printable markers |
 
-The Art-Net node and the camera login are set in `.env`, which is not committed:
+The Art-Net node, the camera stream and the camera login are set in `.env`, which is not committed:
 
 | Variable | Meaning |
 |---|---|
 | `ARTNET_HOST` | Node IP address (required) |
 | `ARTNET_PORT` | UDP port, 6454 by default |
 | `ARTNET_UNIVERSE` | Universe, 0 by default |
-
+| `RTSP_URL` | Camera stream, needed for every image |
 | `ONVIF_HOST` | Camera IP address, to turn the camera (optional) |
 | `ONVIF_USER`, `ONVIF_PASSWORD` | Camera login |
 
@@ -78,7 +78,7 @@ Directions in target names and descriptions always follow the room, never the vi
 | left | desks | `x` = 0 |
 | right | sofa, door | `x` = 1 |
 
-Name new targets `<object>_{back,front}_{left,right}`, for example `table_front_left`. Back or front comes first, then left or right. Some older targets don't follow this rule: `table_*`, `sofa_*` and `wall_art_*` with a single `left` or `right` run from back to front, and `board_left` and `board_right` are mirrored.
+Name new targets `<object>_{back,front}_{left,right}`, for example `table_front_left`. Back or front comes first, then left or right. Some older targets don't follow this rule: `table_*`, `sofa_*` and `wall_art_*` with a single `left` or `right` run from back to front.
 
 ### Head positions
 
@@ -103,6 +103,7 @@ Python, managed with `uv`, using the official MCP Python SDK over stdio.
 | `rig.py` | Load and validate rig files; write positions atomically |
 | `artnet.py` | Hold the 512-channel buffer and send it continuously over UDP from a background task |
 | `geometry.py` | Convert degrees to 16-bit values; estimate pan/tilt from room coordinates |
+| `board.py` | Find the whiteboard and learn to aim at nine points on it |
 | `vision.py` | Find ArUco markers; convert image pixels to tabletop centimetres |
 | `camera.py` | Grab a frame with ffmpeg |
 | `ptz.py` | Turn the camera over ONVIF; keep it in day mode |
@@ -139,16 +140,18 @@ Safety rules:
 | `calibrate_table` | `head`, `dim_percent?` | Measure 8 to 16 spots on the table, learn to aim anywhere on it, and measure the beam size (about 2 minutes); saves nothing |
 | `aim_at_table` | `head`, `x_cm`, `y_cm` | Move to a point on the table; needs `calibrate_table` first |
 | `save_table_targets` | `head`, `points?` | Create or update table targets in `pois.json`; defaults to the four corner markers |
-| `look_at` | `view` | Turn the camera to a saved view; return the image and the markers in it (about 10 s) |
+| `calibrate_board` | `head`, `dim_percent?` | Learn to aim at the whiteboard's corners, edge midpoints and centre, `board_{top,mid,bottom}_{left,center,right}`; saves nothing |
+| `save_board_targets` | `head`, `targets?` | Create or update the measured board targets in `pois.json` |
+| `look_at` | `view` | Turn the camera to a saved view, or to the view that shows a target id; return the image and the markers in it (about 10 s) |
 | `nudge_camera` | `direction`, `seconds?` | Turn the camera a little (`left`, `right`, `up`, `down` as seen in the image) |
-| `save_view` | `name`, `overwrite?` | Store the current view as a preset in the camera |
+| `save_view` | `name`, `targets?`, `overwrite?` | Store the current view as a preset in the camera, and the targets it shows in `camera.json` |
 | `save_position` | `head`, `target_id` | Save the current pan/tilt; return the old and new values |
 
 Every move waits for the head to arrive, based on `travel_time_ms` in `fixtures.json`, then returns the new position. Positions are the values sent: DMX gives no feedback.
 
 `aim_at` gives only a starting point. Against the saved positions, the estimate is typically off by 7–11° in pan and 4–5° in tilt, and by much more for ceiling targets.
 
-`save_view` changes the camera's presets. Only `save_position` and `save_table_targets` write files, and your MCP client's permission prompt is the confirmation step. **Do not auto-allow them.** Commit `rigs/` before calibrating, so that you can get the old positions back.
+`save_view` changes the camera's presets and `camera.json`. `save_position`, `save_table_targets` and `save_board_targets` write saved positions. Nothing else writes files, and your MCP client's permission prompt is the confirmation step. **Do not auto-allow them.** Commit `rigs/` before calibrating, so that you can get the old positions back.
 
 ### Resources
 
@@ -168,10 +171,23 @@ Every move waits for the head to arrive, based on `travel_time_ms` in `fixtures.
 
 `calibrate_head` skips `inblue`, which the floor plan marks as excluded by house rules, unless you ask for it.
 
+## Copying positions to ai-light-show
+
+Calibrate here, then copy `pois.json` to the show software:
+
+```sh
+uv run dmx-export-pois ../ai-light-show/rigs/darkblue-office/pois.json          # show the differences
+uv run dmx-export-pois ../ai-light-show/rigs/darkblue-office/pois.json --write  # apply them
+```
+
+It adds and updates targets but never deletes any. A `checked` mark is dropped if that head's position changed. `--write` needs a destination without uncommitted changes, so that git can undo it. Positions changed in the show software are overwritten, so read the differences first.
+
+Stop the render service before `--write` and start it again after: a running session holds the old positions and could save them back. Rendered shows that use changed positions will read as stale.
+
 ## Camera
 
 capture a frame by
-`ffmpeg -rtsp_transport tcp -i "rtsp://homeassistant.local:8554/camera.office_cam" -frames:v 1 -update 1 -y ./office_cam.png`
+`ffmpeg -rtsp_transport tcp -i "$RTSP_URL" -frames:v 1 -update 1 -y ./office_cam.png`
 
 The stream is 2688×1664 HEVC at 20 fps. `capture_frame` runs ffmpeg itself and shrinks the image, unless `crop` asks for one region at full detail.
 
@@ -179,7 +195,9 @@ After any change to the light, the capture tools wait `delay_s` (2 s) before tak
 
 ### Turning the camera
 
-A view is a preset stored in the camera, which holds up to 8. `table` is the home view: if a session turned the camera, stopping it brings the camera back there. To add a view, turn the camera with `nudge_camera`, then call `save_view`. Turn off auto-tracking and any automation that moves the camera first.
+A view is a preset stored in the camera, which holds up to 8. `table` is the home view: if a session turned the camera, stopping it brings the camera back there. To add a view, turn the camera with `nudge_camera`, then call `save_view` with the targets it shows. Turn off auto-tracking and any automation that moves the camera first.
+
+Only the camera knows where a view points: it can't report its position. `camera.json` holds the view names, which must match the presets, and the targets each view shows. With 8 presets at most, make one view per area (`table`, `piano`, `sofa`), not per target.
 
 What we measured on the office camera (`IPC-K2E-5H2W`):
 

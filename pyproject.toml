@@ -13,6 +13,7 @@ dependencies = [
 
 [project.scripts]
 dmx-mcp = "dmx_mcp.server:main"
+dmx-export-pois = "dmx_mcp.export:main"
 
 [dependency-groups]
 dev = ["pytest"]

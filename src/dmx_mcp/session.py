@@ -8,7 +8,7 @@ import time
 import cv2
 import numpy as np
 
-from . import camera, table as table_module, vision
+from . import board as board_module, camera, table as table_module, vision
 from .artnet import ArtNetSender
 from .geometry import AimModel, clamp, deg_to_raw, raw_to_deg
 from .ptz import PtzCamera
@@ -23,12 +23,15 @@ IDLE_TIMEOUT_S = 300
 SETTLE_MARGIN_S = 0.5
 WIDE_BEAM_DEG = 5  # wider beams spill over the table: use their edge, not their middle
 MAX_EDGE_ERROR_DEG = 0.25
+NARROW_BOARD_DIM = 0.8  # percent, DMX value 2: brighter overexposes the board, 1 gives no light
+MAX_BOARD_SWING_DEG = (45, 20)  # pan, tilt from the saved board_center: stops wild corrections
 STILL_PX = 2  # smaller shifts between two frames mean that the camera stands still
 
 
 class Session:
     def __init__(self, rig: Rig, sender: ArtNetSender, idle_timeout: float = IDLE_TIMEOUT_S,
-                 ptz: PtzCamera | None = None):
+                 ptz: PtzCamera | None = None, rtsp_url: str | None = None):
+        self.rtsp_url = rtsp_url
         self.ptz, self.ptz_error = ptz, None if ptz else "ONVIF_HOST is not set"
         self.rig, self.sender, self.idle_timeout = rig, sender, idle_timeout
         self.positions = {h: (START_POSITION, START_POSITION) for h in rig.heads}
@@ -40,6 +43,7 @@ class Session:
         self._beam_deg: float | None = None  # while calibrating a wide beam
         self._seen: list[dict] = []  # the beam edges measured so far
         self._table: dict[str, TableAim | table_module.HeadPose] = {}  # heads calibrated on the table
+        self._board: dict[str, dict[str, dict]] = {}  # measured board targets by head
         self._lock = threading.RLock()
         self._stopped = threading.Event()
         self._changed_at = 0.0  # when the light last changed
@@ -153,8 +157,8 @@ class Session:
         with self._lock:
             head = self._head(head_id)
             if on:
-                if not 1 <= dim_percent <= 100:
-                    raise ValueError("dim_percent must be from 1 to 100")
+                if not 0.4 <= dim_percent <= 100:  # 0.4 is DMX value 1
+                    raise ValueError("dim_percent must be from 0.4 to 100")
                 self.beam = {"dim": round(dim_percent * 2.55),
                              "color": self._wheel(head, "color", color),
                              "gobo": self._wheel(head, "gobo", gobo)}
@@ -240,9 +244,8 @@ class Session:
         """Return a frame that is certain to show the current light."""
         with self._lock:
             self._touch()
-            cam = self.rig.camera
-            self._wait(self._changed_at + cam["delay_s"] - time.monotonic())
-            image = camera.capture(cam["rtsp_url"])
+            self._wait(self._changed_at + self.rig.camera["delay_s"] - time.monotonic())
+            image = camera.capture(self.rtsp_url)
             self._touch()
             return image
 
@@ -255,9 +258,14 @@ class Session:
         return self.ptz
 
     def look_at(self, view: str):
-        """Turn the camera to a saved view. Returns (result, frame)."""
+        """Turn the camera to a view, or to the view that shows a target. Returns (result, frame)."""
         with self._lock:
-            self._camera().go_to(view)
+            ptz = self._camera()
+            if view in self.rig.targets and view not in self.rig.views:
+                target, view = view, self.rig.view_of(view)
+                if view is None:
+                    raise ValueError(f"no view shows {target!r}; add it with save_view")
+            ptz.go_to(view)
             return self._settled({"view": view})
 
     def nudge_camera(self, direction: str, seconds: float):
@@ -265,11 +273,14 @@ class Session:
             self._camera().nudge(direction, seconds)
             return self._settled({"direction": direction, "seconds": seconds})
 
-    def save_view(self, name: str, overwrite: bool = False) -> dict:
+    def save_view(self, name: str, overwrite: bool = False,
+                  targets: list[str] | None = None) -> dict:
         with self._lock:
             ptz = self._camera()
+            self.rig.check_targets(targets or [])  # before the camera changes
             ptz.save_view(name, overwrite)
-            return {"saved": name, "views": ptz.views()}
+            return {"saved": name, "targets": self.rig.save_view(name, targets),
+                    "views": ptz.views()}
 
     def _markers(self, image) -> dict:
         return vision.detect_markers(image, self.rig.markers["dictionary"],
@@ -506,6 +517,112 @@ class Session:
         with self._lock:
             result = self.rig.save_targets(head_id, self._table_targets(head_id, points))
             self._aim.pop(head_id, None)
+            return {"head": head_id, "saved": result}
+
+    # -- whiteboard
+
+    def calibrate_board(self, head_id: str, dim_percent: float | None = None) -> dict:
+        """Learn from measured spots how to hit the board's corners, edge midpoints and centre."""
+        with self._lock:
+            head, board = self._head(head_id), self.rig.markers["board"]
+            saved = self.rig.targets["board_center"]["fixtures"].get(head_id)
+            if saved is None:
+                raise ValueError(f"save board_center for {head_id} first")
+            self._board.pop(head_id, None)
+            self.beam = None
+            self._output()
+            if self.ptz:
+                self.look_at("board")
+            dark = self.capture()
+            plane, wide = board_module.BoardPlane(dark, board), self._is_wide(head_id)
+            angle, at = None, board_module.head_position(self.rig, head)
+            meta, axes = head.model["meta"], ("pan", "tilt")
+            limit = [deg_to_raw(d, meta[f"{a}_range_deg"]) for d, a in zip(MAX_BOARD_SWING_DEG, axes)]
+            edge = board_module.wide_edge if wide else board_module.narrow_edge
+            start = (saved["pan"], saved["tilt"])
+
+            def show(pose):
+                if (any(abs(p - q) > m for p, q, m in zip(pose, start, limit))
+                        or self.move(head_id, *pose)["clamped"]):
+                    return None
+                return self.capture()
+
+            def look(pose):
+                image = show(pose)
+                return None if image is None else edge(dark, image, plane, board)
+
+            def middle(seen):
+                fit = seen and table_module.fit_beam(seen["edge"], seen["inside"], at, angle)
+                return fit["center"] if fit and fit["error_deg"] <= MAX_EDGE_ERROR_DEG else None
+
+            self.set_beam(head_id, True, dim_percent or (100 if wide else NARROW_BOARD_DIM))
+            try:
+                step = [deg_to_raw(2, meta[f"{a}_range_deg"]) for a in axes]
+                probes = [(start[0] + a * step[0], start[1] + b * step[1])
+                          for a, b in ((0, 0), (1, 1), (-1, 1), (1, -1), (-1, -1))]
+                seen = [(p, look(p)) for p in probes]
+                if edges := [e for _, e in seen if e]:
+                    angle = board_module.beam_angle(edges, at)
+                # The saved sides show how the head moves far from the middle.
+                sides = [(p["pan"], p["tilt"]) for t in ("board_left", "board_right")
+                         if (p := self.rig.targets.get(t, {"fixtures": {}})["fixtures"].get(head_id))]
+                aim = board_module.LocalAim()
+                for pose, e in seen + [(p, look(p)) for p in sides]:
+                    if spot := middle(e):
+                        aim.add(spot, pose)
+                if len(aim.spots) < 3:
+                    raise RuntimeError(f"only {len(aim.spots)} spots were found near "
+                                       "board_center: correct it with nudge and save it first")
+                points = board_module.grid(board)
+                results = {n: self._correct(aim, lambda q: middle(look(q)), p, 1 if wide else 0.5)
+                           for n, p in points.items()}
+            finally:
+                if not self._stopped.is_set():
+                    self.beam = None
+                    self._output()
+            self._board[head_id] = {n: r for n, r in results.items() if r}
+            return {"head": head_id, "targets": results, "spots_measured": len(aim.spots),
+                    "beam_deg": angle and round(angle, 2),
+                    "failed": [n for n, r in results.items() if r is None]}
+
+    @staticmethod
+    def _correct(aim, measure, point, good_cm: float, tries: int = 8) -> dict | None:
+        """Aim at a point, measure and correct until the spot is there. Returns the best try."""
+        best, missed = None, 0
+        for _ in range(tries):
+            goal = np.array(point, float)
+            if missed % 2:  # hidden, or too far at once: go half way
+                goal = (goal + min(aim.spots, key=lambda s: math.dist(s, goal))) / 2
+            # Things on the board can hide the spot on the way: come from another side then.
+            if (spot := measure(pose := aim.aim(goal, 0 if missed % 2 else missed // 2))) is None:
+                missed += 1
+                continue
+            missed += missed % 2
+            aim.add(spot, pose)
+            error = math.dist(spot, point)
+            if best is None or error < best["error_cm"]:
+                best = {"pan": pose[0], "tilt": pose[1], "measured_cm": _round(spot),
+                        "error_cm": round(error, 1)}
+            if error <= good_cm:
+                break
+        return best
+
+    def save_board_targets(self, head_id: str, targets: list[str] | None = None) -> dict:
+        with self._lock:
+            self._head(head_id)
+            found = self._board.get(head_id)
+            if not found:
+                raise RuntimeError(f"run calibrate_board for {head_id} first")
+            if missing := [t for t in targets or [] if t not in found]:
+                raise ValueError(f"not measured: {', '.join(missing)}")
+            points = board_module.grid(self.rig.markers["board"])
+            result = self.rig.save_targets(head_id, {
+                t: {"pan": found[t]["pan"], "tilt": found[t]["tilt"],
+                    "location": board_module.location(self.rig, *points[t])}
+                for t in targets or found})
+            self._aim.pop(head_id, None)
+            if "board" in self.rig.views:
+                self.rig.save_view("board", [*self.rig.views["board"], *result])
             return {"head": head_id, "saved": result}
 
 

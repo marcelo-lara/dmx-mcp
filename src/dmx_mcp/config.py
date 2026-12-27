@@ -36,3 +36,9 @@ class OnvifConfig:
         host = os.environ.get("ONVIF_HOST")
         return cls(host, os.environ.get("ONVIF_USER", ""),
                    os.environ.get("ONVIF_PASSWORD", "")) if host else None
+
+
+def load_rtsp_url(env_file: str | None = None) -> str | None:
+    """The camera stream, or None if RTSP_URL is not set: the lights work without it."""
+    load_dotenv(env_file or find_dotenv())
+    return os.environ.get("RTSP_URL") or None

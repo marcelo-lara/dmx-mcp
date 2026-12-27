@@ -40,6 +40,9 @@ class Rig:
         self.targets = {
             t["id"]: t for name in reversed(POSITION_FILES) for t in self._load(name)
         }
+        self.views: dict[str, list[str]] = self.camera.get("views", {})
+        for targets in self.views.values():
+            self.check_targets(targets)
 
     def _load(self, name: str):
         return json.loads((self.path / name).read_text())
@@ -84,6 +87,29 @@ class Rig:
                     self.targets[t["id"]] = t
         return {"old": old, "new": new}
 
+    def check_targets(self, targets: list[str]) -> None:
+        if unknown := [t for t in targets if t not in self.targets]:
+            raise ValueError(f"unknown targets: {', '.join(unknown)}")
+
+    def view_of(self, target_id: str) -> str | None:
+        return next((v for v, targets in self.views.items() if target_id in targets), None)
+
+    def save_view(self, name: str, targets: list[str] | None = None) -> list[str]:
+        """List a view in camera.json with the targets it shows, and return them.
+
+        A target belongs to one view, so it leaves any other. None keeps the current list.
+        """
+        path = self.path / "camera.json"
+        data = json.loads(path.read_text())
+        views = data.setdefault("views", {})
+        targets = list(dict.fromkeys(views.get(name, []) if targets is None else targets))
+        self.check_targets(targets)
+        for other in views:
+            views[other] = [t for t in views[other] if t not in targets]
+        views[name] = targets
+        _write_atomic(path, json.dumps(data, indent=2, ensure_ascii=False))
+        self.views = views
+        return targets
 
     def save_targets(self, head_id: str, targets: dict[str, dict]) -> dict:
         """Save several positions in pois.json at once, creating targets that don't exist.

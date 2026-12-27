@@ -188,3 +188,41 @@ def test_shift():
 
 def test_password_is_not_in_repr():
     assert "secret" not in repr(OnvifConfig("h", "u", "secret"))
+
+
+def test_look_at_a_target(cam, s):
+    cam.presets["2"] = "piano"
+    s.rig.save_view("piano", ["piano_left"])
+    assert s.look_at("piano_left")[0]["view"] == "piano"
+    assert "PresetToken>2<" in cam.calls[-1][1]
+    moves = cam.names().count("GotoPreset")
+    with pytest.raises(ValueError, match="no view shows 'mic'"):
+        s.look_at("mic")
+    del cam.presets["2"]
+    with pytest.raises(ValueError, match="unknown view 'piano'"):
+        s.look_at("piano_left")
+    assert cam.names().count("GotoPreset") == moves
+
+
+def test_save_view_with_targets(cam, s):
+    with pytest.raises(ValueError, match="unknown targets: moon"):
+        s.save_view("piano", targets=["mic", "moon"])
+    assert "SetPreset" not in cam.names()
+    assert s.save_view("piano", targets=["mic", "table_left"])["targets"] == ["mic", "table_left"]
+    assert s.save_view("piano", overwrite=True)["targets"] == ["mic", "table_left"]
+    views = Rig(s.rig.path).views
+    assert views == s.rig.views and views["piano"] == ["mic", "table_left"]
+    assert "table_left" not in views["table"] and "table_center" in views["table"]
+
+
+def test_stream_url_is_required_and_never_shown(tmp_path, monkeypatch):
+    with pytest.raises(RuntimeError, match="RTSP_URL is not set"):
+        camera.capture(None)
+    url = "rtsp://admin:secret@127.0.0.1:1/x"
+    fake = tmp_path / "ffmpeg"
+    fake.write_text(f"#!/bin/sh\necho '{url}: refused' >&2\nexit 1\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path), prepend=":")
+    with pytest.raises(RuntimeError, match="refused") as e:
+        camera.capture(url)
+    assert "secret" not in str(e.value)

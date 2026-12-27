@@ -506,8 +506,8 @@
     }
   },
   {
-    "id": "board_right",
-    "name": "Board Right",
+    "id": "board_left",
+    "name": "Board Left",
     "location": {
       "x": 0.31,
       "y": 0.985,
@@ -552,8 +552,8 @@
     }
   },
   {
-    "id": "board_left",
-    "name": "Board Left",
+    "id": "board_right",
+    "name": "Board Right",
     "location": {
       "x": 0.77,
       "y": 0.985,
@@ -1008,6 +1008,213 @@
       "head_el150": {
         "pan": 40909,
         "tilt": 10207
+      }
+    }
+  },
+  {
+    "id": "board_top_left",
+    "name": "Board Top Left",
+    "location": {
+      "x": 0.421,
+      "y": 0.985,
+      "z": 0.532
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 34477,
+        "tilt": 6148
+      },
+      "head_prism_r": {
+        "pan": 53343,
+        "tilt": 14645
+      },
+      "head_el150": {
+        "pan": 43143,
+        "tilt": 29311
+      }
+    }
+  },
+  {
+    "id": "board_top_center",
+    "name": "Board Top Center",
+    "location": {
+      "x": 0.54,
+      "y": 0.985,
+      "z": 0.532
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 34444,
+        "tilt": 9509
+      },
+      "head_prism_r": {
+        "pan": 53279,
+        "tilt": 11852
+      },
+      "head_el150": {
+        "pan": 37979,
+        "tilt": 28083
+      }
+    }
+  },
+  {
+    "id": "board_top_right",
+    "name": "Board Top Right",
+    "location": {
+      "x": 0.66,
+      "y": 0.985,
+      "z": 0.532
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 34410,
+        "tilt": 12502
+      },
+      "head_prism_r": {
+        "pan": 53220,
+        "tilt": 8459
+      },
+      "head_el150": {
+        "pan": 35791,
+        "tilt": 25782
+      }
+    }
+  },
+  {
+    "id": "board_mid_left",
+    "name": "Board Mid Left",
+    "location": {
+      "x": 0.421,
+      "y": 0.985,
+      "z": 0.4
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 35299,
+        "tilt": 6031
+      },
+      "head_prism_r": {
+        "pan": 52461,
+        "tilt": 14381
+      },
+      "head_el150": {
+        "pan": 43249,
+        "tilt": 27328
+      }
+    }
+  },
+  {
+    "id": "board_mid_center",
+    "name": "Board Mid Center",
+    "location": {
+      "x": 0.54,
+      "y": 0.985,
+      "z": 0.4
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 35271,
+        "tilt": 9296
+      },
+      "head_prism_r": {
+        "pan": 52413,
+        "tilt": 11653
+      },
+      "head_el150": {
+        "pan": 39638,
+        "tilt": 26655
+      }
+    }
+  },
+  {
+    "id": "board_mid_right",
+    "name": "Board Mid Right",
+    "location": {
+      "x": 0.66,
+      "y": 0.985,
+      "z": 0.4
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 35243,
+        "tilt": 12222
+      },
+      "head_prism_r": {
+        "pan": 52333,
+        "tilt": 8383
+      },
+      "head_el150": {
+        "pan": 37354,
+        "tilt": 24946
+      }
+    }
+  },
+  {
+    "id": "board_bottom_left",
+    "name": "Board Bottom Left",
+    "location": {
+      "x": 0.421,
+      "y": 0.985,
+      "z": 0.268
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 36053,
+        "tilt": 5894
+      },
+      "head_prism_r": {
+        "pan": 51642,
+        "tilt": 14008
+      },
+      "head_el150": {
+        "pan": 43312,
+        "tilt": 25575
+      }
+    }
+  },
+  {
+    "id": "board_bottom_center",
+    "name": "Board Bottom Center",
+    "location": {
+      "x": 0.54,
+      "y": 0.985,
+      "z": 0.268
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 36034,
+        "tilt": 9028
+      },
+      "head_prism_r": {
+        "pan": 51589,
+        "tilt": 11338
+      },
+      "head_el150": {
+        "pan": 40607,
+        "tilt": 25063
+      }
+    }
+  },
+  {
+    "id": "board_bottom_right",
+    "name": "Board Bottom Right",
+    "location": {
+      "x": 0.66,
+      "y": 0.985,
+      "z": 0.268
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 36006,
+        "tilt": 11805
+      },
+      "head_prism_r": {
+        "pan": 51544,
+        "tilt": 8149
+      },
+      "head_el150": {
+        "pan": 38538,
+        "tilt": 23700
       }
     }
   }

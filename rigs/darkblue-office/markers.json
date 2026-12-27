@@ -1,11 +1,23 @@
 {
   "dictionary": "DICT_4X4_50",
+  "board": {
+    "width_cm": 119.5,
+    "height_cm": 79.5,
+    "search_px": [1060, 590, 660, 550],
+    "marks_cm": {
+      "spider": [113, 74],
+      "box": [109, 6],
+      "squares_1": [6, 5],
+      "squares_2": [20, 5]
+    },
+    "source": "whiteboard size from operator 2026-12-26; origin is the bottom left corner seen from the room (desk side); search_px fits the board view; marks_cm are things on the board, estimated from the camera"
+  },
   "table": {
     "length_cm": 95,
     "width_cm": 45,
     "marker_size_cm": 6,
     "other_ids": [4, 5],
-    "search_px": [900, 800, 820, 580],
+    "search_px": [950, 595, 820, 580],
     "origin": "centre of marker 1 (back right); x runs to the front, y to the left",
     "source": "table size from operator 2026-12-26; marker centres estimated from it (about 1 cm error), not measured",
     "centers_cm": {
