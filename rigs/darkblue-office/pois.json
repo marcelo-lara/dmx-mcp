@@ -1217,5 +1217,25 @@
         "tilt": 23700
       }
     }
+  },
+  {
+    "id": "sofa_u1",
+    "name": "Sofa U1",
+    "location": {
+      "x": 0.91,
+      "y": 0.36,
+      "z": 0.27
+    },
+    "fixtures": {}
+  },
+  {
+    "id": "sofa_u2",
+    "name": "Sofa U2",
+    "location": {
+      "x": 0.91,
+      "y": 0.48,
+      "z": 0.27
+    },
+    "fixtures": {}
   }
 ]

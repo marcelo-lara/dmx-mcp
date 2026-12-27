@@ -25,6 +25,18 @@
       "board_bottom_left",
       "board_bottom_center",
       "board_bottom_right"
+    ],
+    "sofa": [
+      "sofa_left",
+      "sofa_center",
+      "sofa_right",
+      "sofa_u1",
+      "sofa_u2"
+    ],
+    "wall_art": [
+      "wall_art_left",
+      "wall_art_center",
+      "wall_art_right"
     ]
   }
 }

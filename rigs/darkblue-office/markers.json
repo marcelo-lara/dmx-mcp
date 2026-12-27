@@ -12,6 +12,14 @@
     },
     "source": "whiteboard size from operator 2026-12-26; origin is the bottom left corner seen from the room (desk side); search_px fits the board view; marks_cm are things on the board, estimated from the camera"
   },
+  "sofa": {
+    "width_cm": 150,
+    "depth_cm": 81,
+    "height_cm": 66,
+    "seat_height_cm": 40,
+    "seated_chest_height_cm": 81,
+    "source": "sofa size from operator 2026-12-27; width runs along the wall (back to front of the room) and includes the arms, depth runs from the wall into the room, heights are from the floor; seated_chest_height_cm is an estimate for an average adult, not measured"
+  },
   "table": {
     "length_cm": 95,
     "width_cm": 45,

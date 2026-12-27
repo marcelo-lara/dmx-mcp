@@ -33,7 +33,7 @@ Each rig is a folder in `rigs/`. The first one is `rigs/darkblue-office/`.
 | `pois.json` | Targets (points of interest), with saved pan/tilt per head |
 | `ref_coordinates.json` | The 8 room corners, with saved pan/tilt per head |
 | `camera.json` | `delay_s`, how far the image may lag, and `views`: each camera view with the targets it shows |
-| `markers.json` | ArUco markers: table size and marker centres; whiteboard size |
+| `markers.json` | ArUco markers: table size and marker centres; whiteboard and sofa size |
 | `assets/` | Floor plan, gobo images and printable markers |
 
 The Art-Net node, the camera stream and the camera login are set in `.env`, which is not committed:
@@ -79,6 +79,8 @@ Directions in target names and descriptions always follow the room, never the vi
 | right | sofa, door | `x` = 1 |
 
 Name new targets `<object>_{back,front}_{left,right}`, for example `table_front_left`. Back or front comes first, then left or right. Some older targets don't follow this rule: `table_*`, `sofa_*` and `wall_art_*` with a single `left` or `right` run from back to front.
+
+`sofa_u1` (back seat) and `sofa_u2` (front seat) are people, not furniture: each is the chest of an average adult sitting there, about 81 cm above the floor. Aim at the chest, never the eyes. Their `location` is an estimate, and they have no saved pan/tilt until a head is calibrated on them.
 
 ### Head positions
 
