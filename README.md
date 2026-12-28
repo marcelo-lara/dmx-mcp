@@ -85,7 +85,7 @@ Name new targets `<object>_{back,front}_{left,right}`, for example `table_front_
 - `piano_*`, `table_*`, `sofa_*`: `{back,mid,front}_{left,center,right}`. On the sofa, `right` is the top of the backrest, `left` the room side, `back` and `front` the armrests; `sofa_mid_left` and `sofa_mid_center` are on the seat.
 - `wall_art_*`: `{top,mid,bottom}_{left,center,right}`, where `left` is the back end and `right` the front end. The points are on the first, third and fifth panel, because the panels are staggered.
 
-Their locations were measured with the camera on 2026-12-27 (about 10 cm error). Apart from the four table corners, they have no saved pan/tilt until a head is calibrated on them.
+Their locations were measured with the camera on 2026-12-27 (about 10 cm error). All three heads are calibrated on them. `head_prism_r` hangs almost above the wall art, at its tilt limit (0): its light is a long streak down the wall, and it ends just below `wall_art_top_left`, `wall_art_mid_left` and `wall_art_top_center`. Calibrate again after moving the piano, table or sofa.
 
 The three objects on the table each have three targets on a vertical line, `table_{clock,card,tree}_{base,mid,top}`: the hourglass (back), the card in the glass dome (middle) and the marble tree (front). `mid` is halfway up. Measure them again if an object moves.
 
