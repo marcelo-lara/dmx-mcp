@@ -87,6 +87,8 @@ Name new targets `<object>_{back,front}_{left,right}`, for example `table_front_
 
 Their locations were measured with the camera on 2026-12-27 (about 10 cm error). Apart from the four table corners, they have no saved pan/tilt until a head is calibrated on them.
 
+The three objects on the table each have three targets on a vertical line, `table_{clock,card,tree}_{base,mid,top}`: the hourglass (back), the card in the glass dome (middle) and the marble tree (front). `mid` is halfway up. Measure them again if an object moves.
+
 `sofa_u1` (back seat) and `sofa_u2` (front seat) are people, not furniture: each is the chest of an average adult sitting there, about 81 cm above the floor. Aim at the chest, never the eyes. Their `location` is an estimate, and they have no saved pan/tilt until a head is calibrated on them.
 
 ### Head positions

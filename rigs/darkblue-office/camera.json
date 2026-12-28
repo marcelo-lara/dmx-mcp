@@ -15,7 +15,16 @@
       "table_mid_left",
       "table_mid_center",
       "table_mid_right",
-      "table_front_center"
+      "table_front_center",
+      "table_clock_base",
+      "table_clock_mid",
+      "table_clock_top",
+      "table_card_base",
+      "table_card_mid",
+      "table_card_top",
+      "table_tree_base",
+      "table_tree_mid",
+      "table_tree_top"
     ],
     "board": [
       "board_right",

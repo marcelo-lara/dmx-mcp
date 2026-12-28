@@ -1557,5 +1557,212 @@
       "z": 0.15
     },
     "fixtures": {}
+  },
+  {
+    "id": "table_clock_base",
+    "name": "Table Clock Base",
+    "location": {
+      "x": 0.609,
+      "y": 0.301,
+      "z": 0.15
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 43013,
+        "tilt": 13610
+      },
+      "head_prism_r": {
+        "pan": 44238,
+        "tilt": 14985
+      },
+      "head_el150": {
+        "pan": 40884,
+        "tilt": 10219
+      }
+    }
+  },
+  {
+    "id": "table_clock_mid",
+    "name": "Table Clock Mid",
+    "location": {
+      "x": 0.609,
+      "y": 0.301,
+      "z": 0.181
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 42965,
+        "tilt": 13920
+      },
+      "head_prism_r": {
+        "pan": 44290,
+        "tilt": 15380
+      },
+      "head_el150": {
+        "pan": 40778,
+        "tilt": 10491
+      }
+    }
+  },
+  {
+    "id": "table_clock_top",
+    "name": "Table Clock Top",
+    "location": {
+      "x": 0.609,
+      "y": 0.301,
+      "z": 0.213
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 42915,
+        "tilt": 14270
+      },
+      "head_prism_r": {
+        "pan": 44342,
+        "tilt": 15725
+      },
+      "head_el150": {
+        "pan": 40664,
+        "tilt": 10777
+      }
+    }
+  },
+  {
+    "id": "table_card_base",
+    "name": "Table Card Base",
+    "location": {
+      "x": 0.603,
+      "y": 0.367,
+      "z": 0.15
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 42209,
+        "tilt": 13175
+      },
+      "head_prism_r": {
+        "pan": 45113,
+        "tilt": 14818
+      },
+      "head_el150": {
+        "pan": 40942,
+        "tilt": 12067
+      }
+    }
+  },
+  {
+    "id": "table_card_mid",
+    "name": "Table Card Mid",
+    "location": {
+      "x": 0.603,
+      "y": 0.367,
+      "z": 0.203
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 42021,
+        "tilt": 13945
+      },
+      "head_prism_r": {
+        "pan": 45317,
+        "tilt": 15679
+      },
+      "head_el150": {
+        "pan": 40761,
+        "tilt": 12602
+      }
+    }
+  },
+  {
+    "id": "table_card_top",
+    "name": "Table Card Top",
+    "location": {
+      "x": 0.603,
+      "y": 0.367,
+      "z": 0.255
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 41890,
+        "tilt": 14460
+      },
+      "head_prism_r": {
+        "pan": 45400,
+        "tilt": 16020
+      },
+      "head_el150": {
+        "pan": 40558,
+        "tilt": 13181
+      }
+    }
+  },
+  {
+    "id": "table_tree_base",
+    "name": "Table Tree Base",
+    "location": {
+      "x": 0.603,
+      "y": 0.434,
+      "z": 0.15
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 41452,
+        "tilt": 12787
+      },
+      "head_prism_r": {
+        "pan": 45931,
+        "tilt": 14361
+      },
+      "head_el150": {
+        "pan": 40938,
+        "tilt": 13745
+      }
+    }
+  },
+  {
+    "id": "table_tree_mid",
+    "name": "Table Tree Mid",
+    "location": {
+      "x": 0.603,
+      "y": 0.434,
+      "z": 0.231
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 41072,
+        "tilt": 13876
+      },
+      "head_prism_r": {
+        "pan": 46230,
+        "tilt": 15200
+      },
+      "head_el150": {
+        "pan": 40651,
+        "tilt": 14655
+      }
+    }
+  },
+  {
+    "id": "table_tree_top",
+    "name": "Table Tree Top",
+    "location": {
+      "x": 0.603,
+      "y": 0.434,
+      "z": 0.312
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 40610,
+        "tilt": 14930
+      },
+      "head_prism_r": {
+        "pan": 46740,
+        "tilt": 16480
+      },
+      "head_el150": {
+        "pan": 40303,
+        "tilt": 15666
+      }
+    }
   }
 ]
