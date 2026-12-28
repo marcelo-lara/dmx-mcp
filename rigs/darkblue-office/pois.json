@@ -13,12 +13,12 @@
         "tilt": 650
       },
       "head_el150": {
-        "pan": 45525,
-        "tilt": 1824
+        "pan": 46845,
+        "tilt": 1820
       },
       "head_prism_r": {
-        "pan": 40399,
-        "tilt": 22828
+        "pan": 40231,
+        "tilt": 24394
       }
     }
   },
@@ -408,8 +408,8 @@
         "tilt": 13840
       },
       "head_prism_r": {
-        "pan": 45254,
-        "tilt": 3269
+        "pan": 47303,
+        "tilt": 6121
       }
     }
   },
@@ -500,8 +500,8 @@
         "tilt": 18814
       },
       "head_prism_r": {
-        "pan": 50121,
-        "tilt": 1406
+        "pan": 51214,
+        "tilt": 910
       }
     }
   },
@@ -607,52 +607,6 @@
     },
     "fixtures": {
       "head_prism_l": {
-        "pan": 28493,
-        "tilt": 22045
-      },
-      "head_prism_r": {
-        "pan": 60311,
-        "tilt": 23910
-      },
-      "head_el150": {
-        "pan": 50065,
-        "tilt": 43585
-      }
-    }
-  },
-  {
-    "id": "ceiling_station_front_left",
-    "name": "Ceiling Station Front Left",
-    "location": {
-      "x": 0.35,
-      "y": 0.65,
-      "z": 0.9
-    },
-    "fixtures": {
-      "head_prism_l": {
-        "pan": 30615,
-        "tilt": 17533
-      },
-      "head_prism_r": {
-        "pan": 57683,
-        "tilt": 18723
-      },
-      "head_el150": {
-        "pan": 50465,
-        "tilt": 40385
-      }
-    }
-  },
-  {
-    "id": "ceiling_station_back_right",
-    "name": "Ceiling Station Back Right",
-    "location": {
-      "x": 0.65,
-      "y": 0.35,
-      "z": 0.9
-    },
-    "fixtures": {
-      "head_prism_l": {
         "pan": 28965,
         "tilt": 16483
       },
@@ -667,10 +621,10 @@
     }
   },
   {
-    "id": "ceiling_station_front_right",
-    "name": "Ceiling Station Front Right",
+    "id": "ceiling_station_front_left",
+    "name": "Ceiling Station Front Left",
     "location": {
-      "x": 0.65,
+      "x": 0.35,
       "y": 0.65,
       "z": 0.9
     },
@@ -686,6 +640,52 @@
       "head_el150": {
         "pan": 46715,
         "tilt": 36185
+      }
+    }
+  },
+  {
+    "id": "ceiling_station_back_right",
+    "name": "Ceiling Station Back Right",
+    "location": {
+      "x": 0.65,
+      "y": 0.35,
+      "z": 0.9
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 28493,
+        "tilt": 22045
+      },
+      "head_prism_r": {
+        "pan": 60311,
+        "tilt": 23910
+      },
+      "head_el150": {
+        "pan": 50065,
+        "tilt": 43585
+      }
+    }
+  },
+  {
+    "id": "ceiling_station_front_right",
+    "name": "Ceiling Station Front Right",
+    "location": {
+      "x": 0.65,
+      "y": 0.65,
+      "z": 0.9
+    },
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 30615,
+        "tilt": 17533
+      },
+      "head_prism_r": {
+        "pan": 57683,
+        "tilt": 18723
+      },
+      "head_el150": {
+        "pan": 50465,
+        "tilt": 40385
       }
     }
   },
@@ -1226,7 +1226,20 @@
       "y": 0.294,
       "z": 0.238
     },
-    "fixtures": {}
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 43050,
+        "tilt": 20806
+      },
+      "head_prism_r": {
+        "pan": 44110,
+        "tilt": 6145
+      },
+      "head_el150": {
+        "pan": 37669,
+        "tilt": 9067
+      }
+    }
   },
   {
     "id": "sofa_u2",
@@ -1236,7 +1249,20 @@
       "y": 0.441,
       "z": 0.238
     },
-    "fixtures": {}
+    "fixtures": {
+      "head_prism_l": {
+        "pan": 40891,
+        "tilt": 19917
+      },
+      "head_prism_r": {
+        "pan": 46315,
+        "tilt": 6127
+      },
+      "head_el150": {
+        "pan": 37675,
+        "tilt": 12656
+      }
+    }
   },
   {
     "id": "piano_back_left",
